@@ -1,0 +1,1700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>视频复核 · 非编时间线</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #161719;
+      --panel: #1e1f22;
+      --panel2: #232428;
+      --border: #2e2f33;
+      --text: #e6e6e6;
+      --muted: #9aa0a6;
+      --accent: #14b8a6;
+      --accent-dim: #0f766e;
+      --playhead: #ff4d4f;
+      --danger: #f87171;
+      --ok: #4ade80;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      color: var(--text);
+      background: var(--bg);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+
+    #loading, #page-error {
+      padding: 16px 20px;
+    }
+
+    #page-error {
+      color: #fecaca;
+      background: #450a0a;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ---------- 顶栏 ---------- */
+    .topbar {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 14px;
+      min-height: 48px;
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+
+    .brand span { color: var(--accent); }
+
+    .title {
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 650;
+    }
+
+    .meta {
+      display: flex;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+
+    .status-badge, .edited-count {
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-badge.confirmed { color: #052e16; background: var(--ok); }
+    .status-badge.unconfirmed { color: #e2e8f0; background: #334155; }
+    .edited-count { color: #ffedd5; background: #7c2d12; }
+
+    .confirm-button {
+      min-height: 34px;
+      padding: 5px 18px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--accent);
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    .confirm-button:hover:not(:disabled) { background: #0d9488; }
+
+    .confirm-button:disabled {
+      color: #a7f3d0;
+      background: var(--accent-dim);
+      cursor: default;
+    }
+
+    .confirm-hint { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .confirm-message { font-size: 12.5px; font-weight: 650; }
+    .confirm-message.ok { color: var(--ok); }
+    .confirm-message.error { color: var(--danger); }
+
+    /* ---------- 工作区 ---------- */
+    .workbench {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .bin {
+      flex: 0 0 264px;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .bin h2, .inspector h2 {
+      margin: 2px 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .bin-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .bin-item {
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--panel2);
+      text-align: left;
+    }
+
+    .bin-item.selected { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+    .bin-item img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 9 / 12;
+      object-fit: cover;
+      background: #0b0c0e;
+    }
+
+    .bin-item span {
+      display: block;
+      padding: 3px 6px;
+      font-size: 11.5px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .monitor {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 10px 14px;
+      background: #101112;
+    }
+
+    .monitor-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .monitor-wrap video {
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 9 / 16;
+      border-radius: 6px;
+      background: #000;
+    }
+
+    .transport {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .transport button {
+      padding: 5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel2);
+    }
+
+    .transport button:hover { background: #2c2d31; }
+
+    .timecode {
+      margin-left: auto;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+
+    .monitor-caption {
+      flex: 0 0 auto;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12.5px;
+      overflow-wrap: anywhere;
+    }
+
+    .monitor-caption strong { color: var(--text); }
+
+    .inspector {
+      flex: 0 0 340px;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 12px 16px;
+      border-left: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+
+    .tabs button {
+      flex: 1;
+      padding: 6px 4px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel2);
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .tabs button.active {
+      color: #fff;
+      background: var(--accent-dim);
+      border-color: var(--accent);
+    }
+
+    .field { margin-bottom: 12px; }
+
+    .field label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 650;
+    }
+
+    .field select, .field textarea, .field input[type="text"] {
+      width: 100%;
+      padding: 7px 8px;
+      border: 1px solid #3a3b40;
+      border-radius: 6px;
+      background: #101112;
+    }
+
+    .field textarea { min-height: 64px; resize: vertical; }
+    .field select:disabled, .field textarea:disabled, .field input:disabled { opacity: 0.55; }
+
+    .kv {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .beat-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .beat-badge.aligned { color: #052e16; background: var(--ok); }
+    .beat-badge.unaligned { color: #e2e8f0; background: #475569; }
+
+    .save-indicator {
+      min-height: 1.4em;
+      color: var(--ok);
+      font-size: 12.5px;
+      font-weight: 650;
+    }
+
+    .save-indicator.error { color: var(--danger); }
+
+    .recipe-card {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .recipe-card:first-of-type { padding-top: 0; border-top: 0; }
+
+    .recipe-name { margin: 0 0 6px; font-size: 14px; font-weight: 750; }
+
+    .verified-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      color: #052e16;
+      background: var(--ok);
+      font-size: 11.5px;
+      vertical-align: middle;
+    }
+
+    .recipe-meta { margin: 4px 0; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+
+    .recipe-card ol { padding-left: 20px; margin: 6px 0; font-size: 12.5px; }
+    .recipe-card li { margin: 3px 0; overflow-wrap: anywhere; }
+
+    .export-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      margin: 0 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      font-size: 12.5px;
+    }
+
+    .export-list div { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .export-list dt { color: var(--muted); }
+    .export-list dd { margin: 0; overflow-wrap: anywhere; }
+
+    .shot-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .shot-table th, .shot-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .shot-table th { color: var(--muted); }
+
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li { margin: 8px 0; }
+    .checklist label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 13px; }
+    .checklist input[type="checkbox"] { width: 17px; height: 17px; margin-top: 2px; flex: 0 0 auto; accent-color: var(--accent); }
+
+    .task-line { margin: 5px 0; font-size: 12.5px; overflow-wrap: anywhere; }
+    .task-log {
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0b0c0e;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    [hidden] { display: none !important; }
+
+    /* ---------- 流量转化 ---------- */
+    .viral-section { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .viral-section .section-title { font-weight: 700; margin-bottom: 6px; font-size: 13px; }
+    .big-score { font-size: 28px; font-weight: 800; color: var(--accent); margin: 4px 0; }
+    .muted-note { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+    .breakdown-list, .item-list { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+    .breakdown-row, .list-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel2); overflow-wrap: anywhere; }
+    .stats-row { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; margin-bottom: 6px; }
+    .rhythm-svg { width: 100%; height: 110px; display: block; border: 1px solid var(--border); border-radius: 4px; background: var(--panel2); }
+    .conversion-box { padding: 8px; border: 1px dashed var(--border); border-radius: 4px; background: var(--panel2); font-size: 12.5px; }
+    .sev-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 700; }
+    .sev-badge.high { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .sev-badge.medium { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .sev-badge.low { background: rgba(100, 116, 139, 0.35); color: #cbd5e1; }
+
+    /* ---------- 二次确认弹窗 ---------- */
+    .modal-overlay { position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.72); }
+    .modal-card { width: 320px; padding: 16px 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); }
+    .modal-title { margin-bottom: 12px; font-size: 15px; font-weight: 750; }
+    .modal-body { margin-bottom: 16px; font-size: 13px; line-height: 1.7; }
+    .modal-body strong { color: var(--accent); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-actions button { padding: 5px 14px; border-radius: 6px; font-weight: 650; }
+    .btn-secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
+    .btn-primary { border: 0; background: var(--accent); color: #fff; }
+
+    /* ---------- 底部时间线 ---------- */
+    .timeline-area {
+      flex: 0 0 296px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--panel);
+    }
+
+    .tl-toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+
+    .tl-toolbar .tl-title { font-weight: 750; margin-right: 6px; }
+
+    .tl-toolbar button {
+      padding: 3px 10px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--panel2);
+    }
+
+    .tl-toolbar input[type="range"] { width: 130px; accent-color: var(--accent); }
+    .tl-toolbar .tl-time { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .tl-scroll { flex: 1 1 auto; overflow: auto; position: relative; }
+
+    .tl-inner { position: relative; min-width: 100%; }
+
+    .tl-ruler {
+      position: relative;
+      height: 26px;
+      margin-left: 108px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .ruler-tick {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      border-left: 1px solid #3a3b40;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 4px 0 0 4px;
+      white-space: nowrap;
+    }
+
+    .tl-track { display: flex; border-bottom: 1px solid var(--border); }
+
+    .track-head {
+      flex: 0 0 108px;
+      position: sticky;
+      left: 0;
+      z-index: 8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+      border-right: 1px solid var(--border);
+    }
+
+    .track-lane { position: relative; flex: 1 1 auto; }
+
+    .lane-video { height: 96px; }
+    .lane-speed { height: 26px; }
+    .lane-beat { height: 34px; }
+
+    .clip {
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 4px;
+      cursor: pointer;
+      background-size: cover;
+      background-position: center;
+      background-color: #2a2b2f;
+    }
+
+    .clip .clip-shade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0.05) 100%);
+    }
+
+    .clip .clip-label {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 3px 5px;
+      font-size: 11px;
+      line-height: 1.35;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .clip .clip-label .l1 { font-weight: 750; }
+    .clip .clip-label .l2 { color: #d4d4d8; }
+
+    .clip.active { outline: 2px solid var(--accent); outline-offset: -1px; z-index: 3; }
+    .clip.edited::after {
+      content: "已改";
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #f59e0b;
+      color: #1c1005;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .cut-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.55);
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .trans-badge {
+      position: absolute;
+      top: 2px;
+      z-index: 5;
+      transform: translateX(-50%);
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.92);
+      color: #042f2e;
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .trans-badge.fade { background: rgba(245, 158, 11, 0.95); }
+
+    .speed-zone {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      border-radius: 3px;
+      background: rgba(245, 158, 11, 0.35);
+      border: 1px solid rgba(245, 158, 11, 0.7);
+      color: #fde68a;
+      font-size: 11px;
+      padding: 1px 5px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .beat-tick {
+      position: absolute;
+      bottom: 0;
+      width: 1px;
+      height: 12px;
+      background: #64748b;
+    }
+
+    .beat-tick.strong {
+      width: 2px;
+      height: 22px;
+      background: #fb923c;
+    }
+
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--playhead);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .playhead::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -6px;
+      border: 7px solid transparent;
+      border-top: 10px solid var(--playhead);
+    }
+
+    @media (max-width: 900px) {
+      .bin { flex-basis: 180px; }
+      .inspector { flex-basis: 280px; }
+      .meta { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">正在加载复核数据…</div>
+  <div id="page-error" role="alert" hidden></div>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">视频复核 <span>· 非编时间线</span></div>
+      <div class="title" id="video-title"></div>
+      <div class="meta" id="video-meta"></div>
+      <span class="status-badge unconfirmed" id="status-badge">未确认</span>
+      <span class="edited-count" id="edited-count" hidden></span>
+      <span class="confirm-message" id="confirm-message" role="status"></span>
+      <span class="confirm-hint" id="confirm-hint"></span>
+      <button type="button" class="confirm-button" id="export-recipe-button" style="background: transparent; border: 1px solid var(--border); color: var(--text);">导出配方</button>
+      <button type="button" class="confirm-button" id="confirm-button">确认配方</button>
+    </header>
+
+    <div class="workbench">
+      <aside class="bin" aria-label="镜头库">
+        <h2>镜头库（<span id="bin-count">0</span>）</h2>
+        <div class="bin-grid" id="shot-bin"></div>
+      </aside>
+
+      <section class="monitor" aria-label="监视器">
+        <div class="monitor-wrap">
+          <video id="video-player" controls preload="metadata"></video>
+        </div>
+        <div class="transport">
+          <button type="button" id="prev-shot">◀ 上一镜头</button>
+          <button type="button" id="play-pause">▶ 播放</button>
+          <button type="button" id="next-shot">下一镜头 ▶</button>
+          <span class="timecode" id="timecode">00:00.00 / 00:00.00</span>
+        </div>
+        <div class="monitor-caption" id="monitor-caption"></div>
+      </section>
+
+      <aside class="inspector" aria-label="检查器">
+        <div class="tabs" role="tablist">
+          <button type="button" data-tab="shot" class="active">镜头</button>
+          <button type="button" data-tab="recipe">配方</button>
+          <button type="button" data-tab="checklist">检查清单</button>
+          <button type="button" data-tab="task">任务状态</button>
+          <button type="button" data-tab="viral">流量转化</button>
+        </div>
+
+        <div class="tab-page" id="tab-shot">
+          <h2 id="inspector-title">镜头 1</h2>
+          <div class="kv" id="inspector-kv"></div>
+          <div class="field">
+            <label for="field-technique">分镜手法</label>
+            <select id="field-technique"></select>
+          </div>
+          <div class="field">
+            <label for="field-angle">视角</label>
+            <select id="field-angle"></select>
+          </div>
+          <div class="field">
+            <label for="field-movement">运镜</label>
+            <select id="field-movement"></select>
+          </div>
+          <div class="field">
+            <label for="field-content">内容描述</label>
+            <textarea id="field-content"></textarea>
+          </div>
+          <div class="field">
+            <label for="field-sound">音效（人工标注）</label>
+            <input type="text" id="field-sound" placeholder="例如：撕膜声、按键咔哒声">
+          </div>
+          <div class="field">
+            <label for="field-sticker">贴纸（人工标注）</label>
+            <input type="text" id="field-sticker" placeholder="例如：箭头指引贴纸、无">
+          </div>
+          <div class="field">
+            <label for="field-filter">滤镜（人工标注）</label>
+            <input type="text" id="field-filter" placeholder="例如：冷调胶片、原片">
+          </div>
+          <div class="field">
+            <label>画面文字</label>
+            <div id="field-ocr" style="color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere;">—</div>
+          </div>
+          <div class="save-indicator" id="save-indicator" role="status"></div>
+        </div>
+
+        <div class="tab-page" id="tab-recipe" hidden>
+          <h2>复刻配方</h2>
+          <div id="recipes"></div>
+          <h2 style="margin-top: 14px;">导出规格</h2>
+          <dl class="export-list" id="export-spec"></dl>
+          <h2 style="margin-top: 14px;">分镜头清单</h2>
+          <div style="overflow-x: auto;">
+            <table class="shot-table" id="recipe-shots"></table>
+          </div>
+        </div>
+
+        <div class="tab-page" id="tab-checklist" hidden>
+          <h2>发布前检查清单</h2>
+          <ol class="checklist" id="checklist"></ol>
+          <p style="color: var(--muted); font-size: 12.5px;">全部勾选后，顶栏的「确认配方」才可点击。</p>
+        </div>
+
+        <div class="tab-page" id="tab-task" hidden>
+          <h2>任务状态</h2>
+          <div id="task-status">正在加载…</div>
+          <h2 style="margin-top: 14px;">最近分析日志</h2>
+          <pre class="task-log" id="task-log">正在加载…</pre>
+        </div>
+
+        <div class="tab-page" id="tab-viral" hidden>
+          <h2>流量与转化分析</h2>
+          <p style="color: var(--muted); font-size: 12.5px;">报告 schema_version：<span id="viral-schema-version">—</span></p>
+          <div class="viral-section">
+            <div class="section-title">前 3 秒钩子评分</div>
+            <div id="viral-hook-score" class="big-score">—</div>
+            <div class="muted-note" id="viral-hook-formula"></div>
+            <div id="viral-hook-breakdown" class="breakdown-list"></div>
+          </div>
+          <div class="viral-section">
+            <div class="section-title">节奏曲线</div>
+            <div id="viral-traffic-stats" class="stats-row"></div>
+            <svg id="viral-rhythm-svg" viewBox="0 0 320 110" class="rhythm-svg" role="img" aria-label="节奏曲线：每镜头瞬时切镜率"></svg>
+            <div class="muted-note">柱高 ∝ 瞬时切镜率（上限 240 镜/分封顶显示）· 红点 = 未踩点镜头</div>
+          </div>
+          <div class="viral-section">
+            <div class="section-title">卖点时间点</div>
+            <div id="viral-selling-points" class="item-list"></div>
+          </div>
+          <div class="viral-section">
+            <div class="section-title">转化节点</div>
+            <div id="viral-conversion-nodes" class="conversion-box"></div>
+          </div>
+          <div class="viral-section">
+            <div class="section-title">需人工复核项</div>
+            <div id="viral-human-review" class="item-list"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="timeline-area" aria-label="时间线">
+      <div class="tl-toolbar">
+        <span class="tl-title">时间线</span>
+        <button type="button" id="zoom-out" aria-label="缩小时间线">−</button>
+        <input type="range" id="zoom" min="40" max="240" step="10" value="80" aria-label="时间线缩放">
+        <button type="button" id="zoom-in" aria-label="放大时间线">＋</button>
+        <button type="button" id="fit-width">适应宽度</button>
+        <span class="tl-time" id="tl-time">00:00.00 / 00:00.00</span>
+      </div>
+      <div class="tl-scroll" id="tl-scroll">
+        <div class="tl-inner" id="tl-inner">
+          <div class="tl-ruler" id="tl-ruler"></div>
+          <div class="tl-track">
+            <div class="track-head">视频 1</div>
+            <div class="track-lane lane-video" id="lane-video"></div>
+          </div>
+          <div class="tl-track">
+            <div class="track-head">变速</div>
+            <div class="track-lane lane-speed" id="lane-speed"></div>
+          </div>
+          <div class="tl-track">
+            <div class="track-head">节拍</div>
+            <div class="track-lane lane-beat" id="lane-beat"></div>
+          </div>
+          <div class="playhead" id="playhead"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+const techniques = ["首三秒钩子", "动作衔接", "节奏踩点剪辑", "快切蒙太奇", "常规剪辑", "情绪递进剪辑"];
+const cameraAngles = ["平视", "俯视", "仰视", "特写", "全景"];
+const cameraMovements = ["静止", "推近", "拉远", "横移", "横摇", "俯仰", "竖摇", "跟拍", "甩镜", "环绕"];
+const techniqueColors = {
+"首三秒钩子": "#f59e0b", "动作衔接": "#22c55e", "节奏踩点剪辑": "#3b82f6",
+"快切蒙太奇": "#a855f7", "常规剪辑": "#64748b", "情绪递进剪辑": "#ec4899"
+};
+const techniqueShort = {
+"首三秒钩子": "钩子", "动作衔接": "动作衔接", "节奏踩点剪辑": "踩点",
+"快切蒙太奇": "快切", "常规剪辑": "常规", "情绪递进剪辑": "情绪递进"
+};
+const exportLabels = {
+resolution: "分辨率", fps: "帧率", codec: "编码格式", audio: "音频",
+bitrate_mbps: "码率（Mbps）", color: "色彩", keyframe_interval_s: "关键帧间隔（秒）"
+};
+
+const videoId = location.pathname.split("/").filter(Boolean).pop() || "";
+const apiBase = `/api/v1/review/${encodeURIComponent(videoId)}`;
+const HEAD_W = 108;
+
+const loadingEl = document.getElementById("loading");
+const pageError = document.getElementById("page-error");
+const appEl = document.getElementById("app");
+const videoPlayer = document.getElementById("video-player");
+const playhead = document.getElementById("playhead");
+const tlInner = document.getElementById("tl-inner");
+const tlScroll = document.getElementById("tl-scroll");
+const tlRuler = document.getElementById("tl-ruler");
+const laneVideo = document.getElementById("lane-video");
+const laneSpeed = document.getElementById("lane-speed");
+const laneBeat = document.getElementById("lane-beat");
+const confirmButton = document.getElementById("confirm-button");
+const confirmMessage = document.getElementById("confirm-message");
+const confirmHint = document.getElementById("confirm-hint");
+const saveIndicator = document.getElementById("save-indicator");
+
+let reviewData = null;
+let selectedIndex = 1;
+let pxPerSec = 80;
+let clipEls = [];
+let binEls = [];
+
+function makeEl(tag, className, text) {
+const el = document.createElement(tag);
+if (className) el.className = className;
+if (text!== undefined && text!== null) el.textContent = String(text);
+return el;
+}
+
+function displayValue(v) {
+return v === null || v === undefined || v === ""? "—": String(v);
+}
+
+function fmtSec(v) {
+const n = Number(v);
+return Number.isFinite(n)? n.toFixed(2): "—";
+}
+
+function fmtTC(seconds) {
+const n = Number(seconds);
+if (!Number.isFinite(n) || n < 0) return "00:00.00";
+const m = Math.floor(n / 60);
+const s = n - m * 60;
+return `${String(m).padStart(2, "0")}:${s.toFixed(2).padStart(5, "0")}`;
+}
+
+function fmtPct(v) {
+if (v === null || v === undefined || v === "" ||!Number.isFinite(Number(v))) return "—";
+const n = Number(v);
+return `${Math.round(Math.abs(n) <= 1? n * 100: n)}%`;
+}
+
+async function readResponse(response) {
+let data = {};
+try { data = await response.json();} catch (_) { data = {};}
+if (!response.ok) {
+const err = new Error(
+data && typeof data.detail === "string" && data.detail? data.detail: "请求失败，请稍后重试"
+);
+err.status = response.status;
+throw err;
+}
+return data;
+}
+
+function duration() {
+return Number((reviewData.video || {}).duration_s) || 0;
+}
+
+function shots() {
+return Array.isArray(reviewData.shots)? reviewData.shots: [];
+}
+
+function shotByIndex(index) {
+return shots().find((s) => s.index === index) || null;
+}
+
+function activeShotAt(time) {
+const list = shots();
+for (let i = 0; i < list.length; i++) {
+const s = list[i];
+const start = Number(s.start_s) || 0;
+const end = Number(s.end_s) || start;
+if (time >= start && (time < end || (i === list.length - 1 && time <= end))) return s;
+}
+return list[0] || null;
+}
+
+/* ---------- 顶栏 ---------- */
+function updateHeader() {
+const video = reviewData.video || {};
+const review = reviewData.review || {};
+document.getElementById("video-title").textContent = displayValue(video.title);
+const meta = document.getElementById("video-meta");
+meta.replaceChildren();
+[
+`时长 ${fmtSec(video.duration_s)} 秒`,
+`${displayValue(video.tempo_bpm)} BPM`,
+`${displayValue(video.beat_count)} 拍`,
+`${shots().length} 镜头`
+].forEach((t) => meta.appendChild(makeEl("span", "", t)));
+const badge = document.getElementById("status-badge");
+badge.className = `status-badge ${review.confirmed? "confirmed": "unconfirmed"}`;
+badge.textContent = review.confirmed
+? `已确认${review.confirmed_at? `（${review.confirmed_at}）`: ""}`
+: "未确认";
+const edited = Number(review.edited_shot_count) || 0;
+const editedEl = document.getElementById("edited-count");
+editedEl.hidden = edited <= 0;
+editedEl.textContent = `已修改 ${edited} 个镜头`;
+updateConfirmState();
+}
+
+function updateConfirmState() {
+const review = (reviewData && reviewData.review) || {};
+if (review.confirmed) {
+confirmButton.textContent = "已确认";
+confirmButton.disabled = true;
+confirmHint.textContent = "";
+return;
+}
+confirmButton.textContent = "确认配方";
+const total = Number(review.checklist_total) || 0;
+const checked = new Set(Array.isArray(review.checklist_checked)? review.checklist_checked: []);
+if (total > 0 && checked.size < total) {
+confirmButton.disabled = true;
+confirmHint.textContent = `请先完成检查清单（${checked.size}/${total}）`;
+} else {
+confirmButton.disabled = false;
+confirmHint.textContent = "";
+}
+}
+
+/* ---------- 镜头库 ---------- */
+function renderBin() {
+const bin = document.getElementById("shot-bin");
+bin.replaceChildren();
+binEls = [];
+document.getElementById("bin-count").textContent = String(shots().length);
+shots().forEach((shot) => {
+const item = makeEl("button", "bin-item");
+item.type = "button";
+const img = makeEl("img");
+img.alt = `镜头 ${shot.index} 关键帧`;
+img.loading = "lazy";
+img.src = shot.frame_url || `${apiBase}/frame/${encodeURIComponent(shot.index)}`;
+img.addEventListener("error", () => { img.style.visibility = "hidden";}, { once: true});
+item.appendChild(img);
+item.appendChild(makeEl("span", "", `镜头 ${shot.index} · ${fmtSec(shot.start_s)}–${fmtSec(shot.end_s)}s`));
+item.addEventListener("click", () => selectShot(shot.index, true));
+bin.appendChild(item);
+binEls.push(item);
+});
+}
+
+/* ---------- 检查器 ---------- */
+function buildOptions(select, vocabulary, currentValue) {
+select.replaceChildren();
+const values = vocabulary.slice();
+if (currentValue!== null && currentValue!== undefined && currentValue!== "" &&!values.includes(String(currentValue))) {
+values.push(String(currentValue));
+}
+if (currentValue === null || currentValue === undefined || currentValue === "") {
+const ph = document.createElement("option");
+ph.value = "";
+ph.textContent = "—";
+select.appendChild(ph);
+}
+values.forEach((value) => {
+const opt = document.createElement("option");
+opt.value = value;
+opt.textContent = value;
+select.appendChild(opt);
+});
+select.value = currentValue === null || currentValue === undefined? "": String(currentValue);
+}
+
+function renderInspector() {
+const shot = shotByIndex(selectedIndex);
+if (!shot) return;
+document.getElementById("inspector-title").textContent = `镜头 ${shot.index}`;
+const kv = document.getElementById("inspector-kv");
+kv.replaceChildren();
+kv.appendChild(makeEl("span", "", `${fmtSec(shot.start_s)}–${fmtSec(shot.end_s)} 秒 · 时长 ${fmtSec(shot.duration_s)} 秒`));
+kv.appendChild(makeEl("span", "", `置信度 ${fmtPct(shot.confidence)} · 运镜置信度 ${fmtPct(shot.movement_confidence)}`));
+const beat = makeEl("span", `beat-badge ${shot.beat_aligned? "aligned": "unaligned"}`,
+shot.beat_aligned? "卡点✓": `未对齐（误差 ${displayValue(shot.nearest_beat_error_ms)} 毫秒）`);
+kv.appendChild(beat);
+const trans = shot.transition && shot.transition.type? `转场：${shot.transition.type}`: "转场：—";
+kv.appendChild(makeEl("span", "", trans));
+buildOptions(document.getElementById("field-technique"), techniques, shot.technique);
+buildOptions(document.getElementById("field-angle"), cameraAngles, shot.camera_angle);
+buildOptions(document.getElementById("field-movement"), cameraMovements, shot.camera_movement);
+document.getElementById("field-content").value = shot.content || "";
+document.getElementById("field-sound").value = shot.sound_effect || "";
+document.getElementById("field-sticker").value = shot.sticker || "";
+document.getElementById("field-filter").value = shot.filter || "";
+document.getElementById("field-ocr").textContent = displayValue(shot.ocr_text);
+saveIndicator.classList.remove("error");
+saveIndicator.textContent = "";
+}
+
+function bindInspector() {
+const map = [
+["field-technique", "technique"],
+["field-angle", "camera_angle"],
+["field-movement", "camera_movement"]
+];
+map.forEach(([id, field]) => {
+document.getElementById(id).addEventListener("change", (ev) => saveShotField(field, ev.target));
+});
+document.getElementById("field-content").addEventListener("change", (ev) => saveShotText("content", ev.target));
+document.getElementById("field-sound").addEventListener("change", (ev) => saveShotText("sound_effect", ev.target));
+document.getElementById("field-sticker").addEventListener("change", (ev) => saveShotText("sticker", ev.target));
+document.getElementById("field-filter").addEventListener("change", (ev) => saveShotText("filter", ev.target));
+document.querySelectorAll(".tabs button").forEach((btn) => {
+btn.addEventListener("click", () => {
+document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b === btn));
+document.querySelectorAll(".tab-page").forEach((page) => {
+page.hidden = page.id!== `tab-${btn.dataset.tab}`;
+});
+});
+});
+}
+
+async function saveShotField(field, select) {
+const shot = shotByIndex(selectedIndex);
+if (!shot) return;
+const oldValue = shot[field] === null || shot[field] === undefined? "": String(shot[field]);
+if (select.value === oldValue) return;
+select.disabled = true;
+saveIndicator.classList.remove("error");
+saveIndicator.textContent = "";
+try {
+const res = await fetch(`${apiBase}/shots/${encodeURIComponent(shot.index)}`, {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: JSON.stringify({ [field]: select.value})
+});
+const updated = await readResponse(res);
+Object.assign(shot, updated, { [field]: select.value, edited: true});
+saveIndicator.textContent = "已保存";
+window.setTimeout(() => { if (saveIndicator.textContent === "已保存") saveIndicator.textContent = "";}, 2000);
+await refreshReviewState();
+renderTimelineClips();
+renderBinSelection();
+} catch (err) {
+select.value = oldValue;
+saveIndicator.classList.add("error");
+saveIndicator.textContent = err.message || "保存失败";
+} finally {
+select.disabled = false;
+}
+}
+
+async function saveShotText(field, editor) {
+const shot = shotByIndex(selectedIndex);
+if (!shot) return;
+const oldValue = shot[field] === null || shot[field] === undefined? "": String(shot[field]);
+if (editor.value === oldValue) return;
+editor.disabled = true;
+saveIndicator.classList.remove("error");
+saveIndicator.textContent = "";
+try {
+const res = await fetch(`${apiBase}/shots/${encodeURIComponent(shot.index)}`, {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: JSON.stringify({ [field]: editor.value})
+});
+const updated = await readResponse(res);
+Object.assign(shot, updated, { [field]: editor.value, edited: true});
+saveIndicator.textContent = "已保存";
+window.setTimeout(() => { if (saveIndicator.textContent === "已保存") saveIndicator.textContent = "";}, 2000);
+await refreshReviewState();
+} catch (err) {
+editor.value = oldValue;
+saveIndicator.classList.add("error");
+saveIndicator.textContent = err.message || "保存失败";
+} finally {
+editor.disabled = false;
+}
+}
+
+async function refreshReviewState() {
+try {
+const res = await fetch(apiBase, { headers: { "Accept": "application/json"}});
+const latest = await readResponse(res);
+if (latest && latest.review) reviewData.review = latest.review;
+} catch (_) {
+reviewData.review = reviewData.review || {};
+reviewData.review.confirmed = false;
+reviewData.review.confirmed_at = null;
+}
+updateHeader();
+}
+
+/* ---------- 配方 / 清单 / 任务 ---------- */
+function compactJson(v) {
+try { return JSON.stringify(v);} catch (_) { return String(v);}
+}
+
+function renderRecipes() {
+const root = document.getElementById("recipes");
+const exportRoot = document.getElementById("export-spec");
+root.replaceChildren();
+exportRoot.replaceChildren();
+const recipeData = reviewData.recipe || {};
+const recipes = Array.isArray(recipeData.focused_recipes)? recipeData.focused_recipes: [];
+if (recipes.length === 0) {
+root.appendChild(makeEl("p", "", "暂无配方"));
+} else {
+recipes.forEach((recipe) => {
+const card = makeEl("article", "recipe-card");
+const heading = makeEl("h3", "recipe-name", displayValue(recipe.name || recipe.title));
+if (recipe.verified === true) heading.appendChild(makeEl("span", "verified-badge", "已验证"));
+card.appendChild(heading);
+if (Array.isArray(recipe.anchor_shots)) {
+card.appendChild(makeEl("p", "recipe-meta", `锚点镜头：${recipe.anchor_shots.join("、")}`));
+}
+if (Array.isArray(recipe.anchor_pairs)) {
+card.appendChild(makeEl("p", "recipe-meta", `锚点组合：${recipe.anchor_pairs.map((p) => Array.isArray(p)? p.join("—"): compactJson(p)).join("；")}`));
+}
+const steps = Array.isArray(recipe.steps)? recipe.steps: [];
+if (steps.length > 0) {
+const list = document.createElement("ol");
+steps.forEach((step) => {
+let text;
+if (step && typeof step === "object" && step.operation) text = String(step.operation);
+else {
+text = compactJson(step);
+if (text.length > 240) text = `${text.slice(0, 237)}…`;
+}
+list.appendChild(makeEl("li", "", text));
+});
+card.appendChild(list);
+}
+if (Array.isArray(recipe.speed_curve) && recipe.speed_curve.length > 0) {
+const speedText = recipe.speed_curve.map((entry) => {
+const range = entry && entry.range_s? displayValue(entry.range_s)
+: `${displayValue(entry && entry.start_s)}–${displayValue(entry && entry.end_s)}`;
+return `${range}：${displayValue(entry && entry.rate)}x`;
+}).join("；");
+card.appendChild(makeEl("p", "recipe-meta", `速度曲线：${speedText}`));
+}
+root.appendChild(card);
+});
+}
+const exportSpec = recipeData.export_spec || {};
+Object.entries(exportSpec).forEach(([key, value]) => {
+if (value === null || value === undefined || value === "") return;
+const wrap = document.createElement("div");
+wrap.appendChild(makeEl("dt", "", exportLabels[key] || key));
+wrap.appendChild(makeEl("dd", "", typeof value === "object"? compactJson(value): String(value)));
+exportRoot.appendChild(wrap);
+});
+const table = document.getElementById("recipe-shots");
+table.replaceChildren();
+const head = document.createElement("tr");
+["镜头", "时间（秒）", "手法", "运镜", "变速", "缩放关键帧", "卡点"].forEach((t) => head.appendChild(makeEl("th", "", t)));
+table.appendChild(head);
+(reviewData.recipeShots || []).forEach((row) => {
+const tr = document.createElement("tr");
+const beat = row.beat || {};
+[
+String(row.shot_index),
+`${fmtSec(row.time_range_s && row.time_range_s[0])}–${fmtSec(row.time_range_s && row.time_range_s[1])}`,
+displayValue(row.technique),
+displayValue(row.camera_movement),
+row.speed? `${displayValue(row.speed.rate)}x`: "—",
+row.zoom_keyframes_pct? `${row.zoom_keyframes_pct.from}%→${row.zoom_keyframes_pct.to}%`: "—",
+beat.aligned? `✓ 误差 ${displayValue(beat.error_ms)}ms`: `误差 ${displayValue(beat.error_ms)}ms`
+].forEach((t) => tr.appendChild(makeEl("td", "", t)));
+table.appendChild(tr);
+});
+}
+
+function renderChecklist() {
+const root = document.getElementById("checklist");
+root.replaceChildren();
+const recipeData = reviewData.recipe || {};
+const checklist = Array.isArray(recipeData.checklist)? recipeData.checklist: [];
+const checkedSet = new Set(
+Array.isArray((reviewData.review || {}).checklist_checked)? (reviewData.review || {}).checklist_checked: []
+);
+checklist.forEach((item, itemIndex) => {
+const text = item && typeof item === "object"
+? (item.text!== undefined? item.text: item.operation!== undefined? item.operation: compactJson(item))
+: item;
+const li = document.createElement("li");
+const label = document.createElement("label");
+const box = document.createElement("input");
+box.type = "checkbox";
+box.checked = checkedSet.has(itemIndex);
+box.addEventListener("change", saveChecklist);
+label.appendChild(box);
+label.appendChild(makeEl("span", "", displayValue(text)));
+li.appendChild(label);
+root.appendChild(li);
+});
+updateConfirmState();
+}
+
+async function saveChecklist() {
+const checked = Array.from(document.querySelectorAll("#checklist input[type='checkbox']"))
+.map((box, i) => (box.checked? i: -1))
+.filter((i) => i >= 0);
+try {
+const res = await fetch(`${apiBase}/checklist`, {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: JSON.stringify({ checked})
+});
+const result = await readResponse(res);
+reviewData.review = {
+...(reviewData.review || {}),
+checklist_checked: Array.isArray(result.checked)? result.checked: checked,
+confirmed: false,
+confirmed_at: null
+};
+updateHeader();
+} catch (err) {
+confirmMessage.classList.add("error");
+confirmMessage.textContent = err.message || "保存检查清单失败";
+renderChecklist();
+}
+}
+
+async function loadTaskStatus() {
+const statusRoot = document.getElementById("task-status");
+const logRoot = document.getElementById("task-log");
+try {
+const res = await fetch(`${apiBase}/task-status`, { headers: { "Accept": "application/json"}});
+const data = await readResponse(res);
+statusRoot.replaceChildren();
+[
+`分析报告：${data.report && data.report.exists? `已生成（${displayValue(data.report.size_bytes)} 字节）`: "未找到"}`,
+`复刻配方：${data.recipe && data.recipe.exists? `已生成${data.recipe.focused_verified? "（重点配方已验证）": ""}`: "未找到"}`,
+`复核进度：已修改 ${displayValue(data.review && data.review.edited_shot_count)} 个镜头，检查清单 ${displayValue(data.review && data.review.checklist_checked)}/${displayValue(data.review && data.review.checklist_total)} 项，${data.review && data.review.confirmed? "已确认": "未确认"}`
+].forEach((t) => statusRoot.appendChild(makeEl("p", "task-line", t)));
+const log = data.log || {};
+logRoot.textContent = (Array.isArray(log.lines) && log.lines.length > 0)
+? `\n${log.lines.join("\n")}`
+: "暂无分析日志";
+} catch (err) {
+statusRoot.textContent = err.message || "任务状态加载失败";
+logRoot.textContent = "日志加载失败";
+}
+}
+
+/* ---------- 流量与转化 ---------- */
+function renderViral() {
+const vc = reviewData.viral_conversion || {};
+const hr = Array.isArray(reviewData.human_review_required)? reviewData.human_review_required: [];
+const schemaEl = document.getElementById("viral-schema-version");
+const reportSchema = reviewData.report_schema_version;
+schemaEl.textContent = reviewData.schema_version !== undefined && reviewData.schema_version !== null
+? `v${reviewData.schema_version}${reportSchema === null || reportSchema === undefined ? "（旧版报告未标注版本，派生视图按 v1 呈现）" : ""}`
+: "—";
+
+const scoreEl = document.getElementById("viral-hook-score");
+scoreEl.textContent = vc.hook_score !== null && vc.hook_score !== undefined
+? `${(Number(vc.hook_score) * 100).toFixed(1)} 分（0–1 制：${Number(vc.hook_score).toFixed(4)}）`
+: "—";
+document.getElementById("viral-hook-formula").textContent = displayValue(vc.hook_score_formula);
+
+const bdEl = document.getElementById("viral-hook-breakdown");
+bdEl.replaceChildren();
+const bd = vc.hook_score_breakdown || {};
+[
+["density_score", "前 3 秒镜头密度（权重 0.35）"],
+["pace_score", "切镜节奏（权重 0.20）"],
+["early_beat_alignment_score", "前 3 秒踩点率（权重 0.20）"],
+["first_shot_movement_score", "首镜运镜（权重 0.15）"],
+["first_shot_ocr_score", "首镜文字（权重 0.10）"]
+].forEach(([key, label]) => {
+const row = makeEl("div", "breakdown-row");
+row.appendChild(makeEl("span", "", label));
+row.appendChild(makeEl("span", "", bd[key] !== null && bd[key] !== undefined? Number(bd[key]).toFixed(2): "—"));
+bdEl.appendChild(row);
+});
+
+const rc = vc.rhythm_curve || {};
+const traffic = vc.traffic_analysis || {};
+const statsEl = document.getElementById("viral-traffic-stats");
+statsEl.replaceChildren();
+[
+`平均镜长 ${fmtSec(traffic.mean_shot_duration_s)} 秒`,
+`切镜 ${displayValue(traffic.cuts_per_minute)} 镜/分`,
+`${displayValue(rc.tempo_bpm)} BPM · ${displayValue(rc.beat_count)} 拍`
+].forEach((t) => statsEl.appendChild(makeEl("span", "", t)));
+if (traffic.hook_assessment) statsEl.appendChild(makeEl("span", "", `钩子诊断：${traffic.hook_assessment}`));
+
+const svg = document.getElementById("viral-rhythm-svg");
+svg.replaceChildren();
+const pts = Array.isArray(rc.shot_points)? rc.shot_points: [];
+if (pts.length > 0) {
+const W = 320, H = 100, padT = 12, CPM_CAP = 240;
+const totalDur = Math.max.apply(null, pts.map((p) => Number(p.end_s) || 0).concat([1]));
+const ns = "http://www.w3.org/2000/svg";
+pts.forEach((p) => {
+const x = (Number(p.start_s) || 0) / totalDur * W;
+const w = Math.max(((Number(p.duration_s) || 0.2) / totalDur) * W - 1.5, 2);
+const capped = Math.min(Number(p.instant_cuts_per_min) || 0, CPM_CAP);
+const h = Math.max(capped / CPM_CAP * (H - padT), 3);
+const y = H - h;
+const rect = document.createElementNS(ns, "rect");
+rect.setAttribute("x", x.toFixed(1));
+rect.setAttribute("y", y.toFixed(1));
+rect.setAttribute("width", w.toFixed(1));
+rect.setAttribute("height", h.toFixed(1));
+rect.setAttribute("fill", p.beat_aligned? "#3b82f6": "#64748b");
+const title = document.createElementNS(ns, "title");
+title.textContent = `镜头 ${p.shot_index}：${fmtSec(p.start_s)}–${fmtSec(p.end_s)} 秒，瞬时切镜率 ${displayValue(p.instant_cuts_per_min)} 镜/分${p.beat_aligned? "" : "，未踩点"}`;
+rect.appendChild(title);
+svg.appendChild(rect);
+if (!p.beat_aligned) {
+const dot = document.createElementNS(ns, "circle");
+dot.setAttribute("cx", (x + w / 2).toFixed(1));
+dot.setAttribute("cy", Math.max(y - 4, 4).toFixed(1));
+dot.setAttribute("r", "2.5");
+dot.setAttribute("fill", "#ef4444");
+svg.appendChild(dot);
+}
+});
+}
+
+const spEl = document.getElementById("viral-selling-points");
+spEl.replaceChildren();
+const selling = Array.isArray(vc.selling_points)? vc.selling_points: [];
+if (selling.length === 0) spEl.appendChild(makeEl("p", "", "暂无卖点时间点"));
+selling.forEach((sp) => {
+const row = makeEl("div", "list-item");
+row.appendChild(makeEl("span", "", `镜头 ${sp.shot_index} · ${fmtSec(sp.start_s)} 秒`));
+row.appendChild(makeEl("span", "", displayValue(sp.reason)));
+spEl.appendChild(row);
+});
+
+const cnEl = document.getElementById("viral-conversion-nodes");
+cnEl.replaceChildren();
+const cn = vc.conversion_nodes || {};
+const sevText = { high: "高", medium: "中", low: "低" };
+const badge = makeEl("span", "sev-badge medium", cn.status === "pending_human_review"? "待人工标注": displayValue(cn.status));
+cnEl.appendChild(badge);
+cnEl.appendChild(makeEl("div", "muted-note", displayValue(cn.reason || "需人工标注确认")));
+if (Array.isArray(cn.items) && cn.items.length > 0) {
+cn.items.forEach((item) => cnEl.appendChild(makeEl("div", "", displayValue(typeof item === "string"? item: JSON.stringify(item)))));
+}
+
+const hrEl = document.getElementById("viral-human-review");
+hrEl.replaceChildren();
+if (hr.length === 0) hrEl.appendChild(makeEl("p", "", "无待人工复核项"));
+hr.forEach((item) => {
+const row = makeEl("div", "list-item");
+const target = item.shot_index !== null && item.shot_index !== undefined? `镜头 ${item.shot_index}`: "全局";
+row.appendChild(makeEl("span", "", `[${target}] ${displayValue(item.reason)}`));
+row.appendChild(makeEl("span", `sev-badge ${item.severity || "medium"}`, sevText[item.severity] || displayValue(item.severity)));
+hrEl.appendChild(row);
+});
+}
+
+function showConfirmModal() {
+if (!reviewData) return;
+const total = shots().length;
+const edited = Number((reviewData.review || {}).edited_shot_count) || 0;
+const unreviewed = Math.max(total - edited, 0);
+document.getElementById("modal-edited-count").textContent = String(edited);
+document.getElementById("modal-unreviewed-count").textContent = String(unreviewed);
+document.getElementById("modal-total-count").textContent = String(total);
+document.getElementById("confirm-modal").hidden = false;
+}
+
+async function confirmRecipe() {
+confirmButton.disabled = true;
+confirmMessage.classList.remove("error", "ok");
+confirmMessage.textContent = "";
+try {
+const res = await fetch(`${apiBase}/confirm`, {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: "{}"
+});
+const result = await readResponse(res);
+reviewData.review = {
+...(reviewData.review || {}),
+confirmed: true,
+confirmed_at: result.confirmed_at || null
+};
+updateHeader();
+confirmMessage.classList.add("ok");
+confirmMessage.textContent = "配方已确认";
+} catch (err) {
+confirmButton.disabled = false;
+confirmMessage.classList.add("error");
+confirmMessage.textContent = err.message || "确认失败，请稍后重试";
+updateConfirmState();
+}
+}
+
+/* ---------- 时间线 ---------- */
+function setZoom(nextPx) {
+pxPerSec = Math.max(30, Math.min(320, nextPx));
+document.getElementById("zoom").value = String(pxPerSec);
+layoutTimeline();
+}
+
+function fitWidth() {
+const avail = Math.max(200, tlScroll.clientWidth - HEAD_W - 8);
+setZoom(avail / Math.max(0.1, duration()));
+}
+
+function layoutTimeline() {
+const total = duration();
+tlInner.style.width = `${HEAD_W + Math.ceil(total * pxPerSec) + 8}px`;
+renderRuler();
+renderTimelineClips();
+renderSpeedLane();
+renderBeatLane();
+positionPlayhead();
+}
+
+function renderRuler() {
+tlRuler.replaceChildren();
+const total = duration();
+const step = pxPerSec >= 160? 1: pxPerSec >= 70? 2: 5;
+for (let t = 0; t <= total + 0.001; t += step) {
+const tick = makeEl("div", "ruler-tick", fmtTC(t));
+tick.style.left = `${t * pxPerSec}px`;
+tlRuler.appendChild(tick);
+}
+}
+
+function renderTimelineClips() {
+laneVideo.replaceChildren();
+clipEls = [];
+const total = duration();
+shots().forEach((shot) => {
+const start = Number(shot.start_s) || 0;
+const end = Number(shot.end_s) || start;
+const clip = makeEl("button", `clip${shot.edited? " edited": ""}`);
+clip.type = "button";
+clip.style.left = `${start * pxPerSec}px`;
+clip.style.width = `${Math.max(6, (end - start) * pxPerSec - 2)}px`;
+clip.style.backgroundImage = shot.frame_url? `url("${shot.frame_url}")`: "";
+const color = techniqueColors[shot.technique] || "#64748b";
+clip.style.boxShadow = `inset 0 3px 0 ${color}`;
+clip.appendChild(makeEl("div", "clip-shade"));
+const label = makeEl("div", "clip-label");
+const l1 = makeEl("div", "l1", `${shot.index} · ${techniqueShort[shot.technique] || displayValue(shot.technique)}`);
+const l2 = makeEl("div", "l2", `${displayValue(shot.camera_angle)} · ${displayValue(shot.camera_movement)} · ${fmtSec(shot.duration_s)}s`);
+label.appendChild(l1);
+label.appendChild(l2);
+clip.appendChild(label);
+clip.title = [
+`镜头 ${shot.index}`, `${fmtSec(shot.start_s)}–${fmtSec(shot.end_s)} 秒`,
+`分镜手法：${displayValue(shot.technique)}`, `视角：${displayValue(shot.camera_angle)}`,
+`运镜：${displayValue(shot.camera_movement)}`, `时长：${fmtSec(shot.duration_s)} 秒`,
+shot.transition && shot.transition.type? `切点转场：${shot.transition.type}`: ""
+].filter(Boolean).join("；");
+clip.setAttribute("aria-label", clip.title);
+clip.classList.toggle("active", shot.index === selectedIndex);
+clip.addEventListener("click", () => selectShot(shot.index, true));
+laneVideo.appendChild(clip);
+clipEls.push(clip);
+if (shot.index > 1) {
+const cut = makeEl("div", "cut-line");
+cut.style.left = `${start * pxPerSec - 1}px`;
+laneVideo.appendChild(cut);
+const trans = shots().find((s) => s.index === shot.index - 1);
+const transType = trans && trans.transition && trans.transition.type;
+if (transType) {
+const badge = makeEl("div", `trans-badge${transType.includes("渐黑")? " fade": ""}`,
+transType.includes("匹配")? "匹配转场": transType.includes("渐黑")? "渐黑淡出": "硬切");
+badge.style.left = `${start * pxPerSec}px`;
+laneVideo.appendChild(badge);
+}
+}
+});
+}
+
+function renderSpeedLane() {
+laneSpeed.replaceChildren();
+const recipes = ((reviewData.recipe || {}).focused_recipes || []);
+const target = recipes.find((r) => Array.isArray(r.speed_curve));
+if (!target) return;
+target.speed_curve.forEach((entry) => {
+const range = entry.range_s || entry.range;
+if (!Array.isArray(range) || Number(entry.rate) <= 1) return;
+const zone = makeEl("div", "speed-zone", `${displayValue(entry.rate)}x 变速`);
+zone.style.left = `${range[0] * pxPerSec}px`;
+zone.style.width = `${Math.max(10, (range[1] - range[0]) * pxPerSec)}px`;
+laneSpeed.appendChild(zone);
+});
+}
+
+function renderBeatLane() {
+laneBeat.replaceChildren();
+const total = duration();
+const beats = Array.isArray(reviewData.beats_s)? reviewData.beats_s: [];
+const strong = new Set((Array.isArray(reviewData.strong_beats_s)? reviewData.strong_beats_s: []).map((v) => Number(v).toFixed(3)));
+beats.forEach((beat) => {
+const t = Number(beat);
+if (!Number.isFinite(t) || t < 0 || t > total) return;
+const tick = makeEl("div", `beat-tick${strong.has(t.toFixed(3))? " strong": ""}`);
+tick.style.left = `${t * pxPerSec}px`;
+tick.title = `${t.toFixed(2)} 秒${strong.has(t.toFixed(3))? "（强拍）": ""}`;
+laneBeat.appendChild(tick);
+});
+}
+
+function positionPlayhead() {
+const t = Number(videoPlayer.currentTime) || 0;
+playhead.style.left = `${HEAD_W + t * pxPerSec}px`;
+playhead.style.display = reviewData? "": "none";
+document.getElementById("timecode").textContent = `${fmtTC(t)} / ${fmtTC(duration())}`;
+document.getElementById("tl-time").textContent = `${fmtTC(t)} / ${fmtTC(duration())}`;
+}
+
+function updateActiveClip() {
+const active = activeShotAt(Number(videoPlayer.currentTime) || 0);
+clipEls.forEach((el, i) => {
+const shot = shots()[i];
+if (shot) el.classList.toggle("active", shot.index === selectedIndex);
+});
+binEls.forEach((el, i) => {
+const shot = shots()[i];
+if (shot) el.classList.toggle("selected", shot.index === selectedIndex);
+});
+if (active) {
+document.getElementById("monitor-caption").innerHTML = "";
+const cap = document.getElementById("monitor-caption");
+cap.appendChild(makeEl("strong", "", `镜头 ${active.index}：`));
+cap.appendChild(makeEl("span", "", `${displayValue(active.technique)} · ${displayValue(active.camera_angle)} · ${displayValue(active.camera_movement)} · ${fmtSec(active.start_s)}–${fmtSec(active.end_s)} 秒`));
+}
+}
+
+function selectShot(index, seek) {
+const shot = shotByIndex(index);
+if (!shot) return;
+selectedIndex = index;
+if (seek) {
+videoPlayer.currentTime = Number(shot.start_s) || 0;
+videoPlayer.pause();
+document.getElementById("play-pause").textContent = "▶ 播放";
+}
+renderInspector();
+updateActiveClip();
+positionPlayhead();
+}
+
+function seekFromEvent(ev) {
+const rect = tlRuler.getBoundingClientRect();
+const x = ev.clientX - rect.left;
+const t = Math.max(0, Math.min(duration(), x / pxPerSec));
+videoPlayer.currentTime = t;
+const active = activeShotAt(t);
+if (active) {
+selectedIndex = active.index;
+renderInspector();
+}
+updateActiveClip();
+positionPlayhead();
+}
+
+/* ---------- 启动 ---------- */
+async function loadReview() {
+try {
+const res = await fetch(apiBase, { headers: { "Accept": "application/json"}});
+reviewData = await readResponse(res);
+reviewData.recipeShots = ((reviewData.recipe || {}).shots || []);
+loadingEl.hidden = true;
+appEl.hidden = false;
+
+videoPlayer.src = `${apiBase}/video`;
+const firstShot = shots()[0];
+if (firstShot && firstShot.frame_url) videoPlayer.poster = firstShot.frame_url;
+videoPlayer.addEventListener("error", () => {
+pageError.textContent = "视频加载失败，请检查视频文件";
+pageError.hidden = false;
+});
+videoPlayer.addEventListener("loadedmetadata", () => { pageError.hidden = true;});
+videoPlayer.addEventListener("timeupdate", () => {
+positionPlayhead();
+const active = activeShotAt(Number(videoPlayer.currentTime) || 0);
+if (active &&!videoPlayer.paused && active.index!== selectedIndex) {
+selectedIndex = active.index;
+renderInspector();
+}
+updateActiveClip();
+});
+videoPlayer.addEventListener("play", () => { document.getElementById("play-pause").textContent = "⏸ 暂停";});
+videoPlayer.addEventListener("pause", () => { document.getElementById("play-pause").textContent = "▶ 播放";});
+
+document.getElementById("play-pause").addEventListener("click", () => {
+if (videoPlayer.paused) { videoPlayer.play().catch(() => {});}
+else videoPlayer.pause();
+});
+document.getElementById("prev-shot").addEventListener("click", () => {
+const idx = shots().findIndex((s) => s.index === selectedIndex);
+if (idx > 0) selectShot(shots()[idx - 1].index, true);
+});
+document.getElementById("next-shot").addEventListener("click", () => {
+const idx = shots().findIndex((s) => s.index === selectedIndex);
+if (idx >= 0 && idx < shots().length - 1) selectShot(shots()[idx + 1].index, true);
+});
+document.getElementById("zoom").addEventListener("input", (ev) => setZoom(Number(ev.target.value)));
+document.getElementById("zoom-in").addEventListener("click", () => setZoom(pxPerSec + 20));
+document.getElementById("zoom-out").addEventListener("click", () => setZoom(pxPerSec - 20));
+document.getElementById("fit-width").addEventListener("click", fitWidth);
+tlRuler.addEventListener("click", seekFromEvent);
+laneVideo.addEventListener("dblclick", seekFromEvent);
+window.addEventListener("resize", () => { positionPlayhead();});
+confirmButton.addEventListener("click", showConfirmModal);
+document.getElementById("modal-cancel-btn").addEventListener("click", () => {
+document.getElementById("confirm-modal").hidden = true;
+});
+document.getElementById("modal-submit-btn").addEventListener("click", async () => {
+document.getElementById("confirm-modal").hidden = true;
+await confirmRecipe();
+});
+
+updateHeader();
+renderBin();
+bindInspector();
+renderInspector();
+renderRecipes();
+renderChecklist();
+renderViral();
+loadTaskStatus();
+fitWidth();
+updateActiveClip();
+positionPlayhead();
+} catch (err) {
+loadingEl.hidden = true;
+pageError.textContent = err.message || "加载失败，请稍后重试";
+pageError.hidden = false;
+}
+}
+
+loadReview();
+})();
+</script>
+
+<div id="confirm-modal" class="modal-overlay" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-title" id="modal-title">确认提交复核结果</div>
+    <div class="modal-body">
+      <div>已修正 <strong id="modal-edited-count">0</strong> 个镜头</div>
+      <div>未复核 <strong id="modal-unreviewed-count">0</strong> 个镜头</div>
+      <div class="muted-note" style="margin-top: 6px;">共 <span id="modal-total-count">0</span> 个镜头；提交后将写入确认记录。</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="modal-cancel-btn" class="btn-secondary">取消</button>
+      <button type="button" id="modal-submit-btn" class="btn-primary">确认提交</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+const videoId = location.pathname.split("/").filter(Boolean).pop() || "";
+const apiBase = `/api/v1/review/${encodeURIComponent(videoId)}`;
+document.getElementById("export-recipe-button").addEventListener("click", async () => {
+  try {
+    const res = await fetch(apiBase + "/recipe/download");
+    if (res.status === 404) { alert("该视频暂无配方可导出"); return; }
+    if (!res.ok) { alert("导出配方失败，请稍后重试"); return; }
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = videoId + "_recipe.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (_) {
+    alert("导出配方失败，请稍后重试");
+  }
+});
+})();
+</script>
+</body>
+</html>

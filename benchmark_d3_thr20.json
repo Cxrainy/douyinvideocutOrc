@@ -1,0 +1,70 @@
+{
+  "videos": [
+    {
+      "file": "7470556040900136230_精雕玉琢！沉浸式开箱 #oppofindn5  #oppofindn5钛薄了太强了.mp4",
+      "stages": {
+        "ffmpeg_normalize_s": 3.6,
+        "scenedetect_s": 0.6,
+        "scene_count": 22,
+        "optical_flow_s": 8.2,
+        "flow_frames": 116,
+        "librosa_s": 3.7,
+        "tempo": 129.19921875,
+        "beat_count": 84
+      },
+      "peak_rss_mb": 362.0
+    },
+    {
+      "file": "7539118622464150820_热乎滴富士8月新品X-E5沉浸式开箱来啦#富士 #富士相机 #新品开箱 #富士xe5 #旁轴相机.mp4",
+      "stages": {
+        "ffmpeg_normalize_s": 8.2,
+        "scenedetect_s": 0.6,
+        "scene_count": 31,
+        "optical_flow_s": 7.7,
+        "flow_frames": 119,
+        "librosa_s": 0.4,
+        "tempo": 89.10290948275862,
+        "beat_count": 59
+      },
+      "peak_rss_mb": 429.0
+    },
+    {
+      "file": "7543552800984321306_沉浸式开箱.mp4",
+      "stages": {
+        "ffmpeg_normalize_s": 8.3,
+        "scenedetect_s": 0.4,
+        "scene_count": 15,
+        "optical_flow_s": 4.4,
+        "flow_frames": 67,
+        "librosa_s": 0.2,
+        "tempo": 135.99917763157896,
+        "beat_count": 49
+      },
+      "peak_rss_mb": 433.0
+    },
+    {
+      "file": "7646609995819207976_沉浸式开箱｜teenage engineering EP-136 颜值很高的一个mixer，延续了EP-133的设计语言，可以调音，甚至“搓碟”，也可以当一个声.mp4",
+      "stages": {
+        "ffmpeg_normalize_s": 2.3,
+        "scenedetect_s": 0.3,
+        "scene_count": 21,
+        "optical_flow_s": 4.2,
+        "flow_frames": 65,
+        "librosa_s": 0.2,
+        "tempo": 117.45383522727273,
+        "beat_count": 42
+      },
+      "peak_rss_mb": 435.0
+    }
+  ],
+  "extra": {
+    "ocr_yolo_source": "7646609995819207976_沉浸式开箱｜teenage engineering EP-136 颜值很高的一个mixer，延续了EP-133的设计语言，可以调音，甚至“搓碟”，也可以当一个声.mp4",
+    "frame_timestamps_s": [
+      5.5,
+      11.0,
+      16.49
+    ],
+    "rapidocr_3frames_s": 2.1,
+    "yolov8n_3frames_s": 2.2
+  }
+}

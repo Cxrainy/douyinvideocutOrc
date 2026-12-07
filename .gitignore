@@ -1,0 +1,46 @@
+# ── Environment & secrets: real credentials must never enter the repo ──
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials
+credentials.*
+**/credentials
+**/credentials.*
+
+# ── Runtime data & media (videos, analysis products) ──
+data/
+logs/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+
+# ── Local databases ──
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+# ── Python environments & caches ──
+.venv/
+.venv-review/
+venv/
+__pycache__/
+*.py[cod]
+
+# ── Per-fix backup files ──
+*.bak-*
+*.bak
+
+# ── Logs ──
+*.log
+
+# ── Node ──
+node_modules/
+
+# ── OS ──
+.DS_Store

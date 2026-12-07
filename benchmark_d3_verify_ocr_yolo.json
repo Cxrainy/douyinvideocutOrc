@@ -1,0 +1,57 @@
+{
+ "25": {
+  "ocr_texts": [
+   "AUX",
+   "GAIN",
+   "GAIN",
+   "HIGH",
+   "HIGH",
+   "INPUT",
+   "LOW",
+   "OUTPUT",
+   "Panasonic",
+   "Panasonic",
+   "USB"
+  ],
+  "yolo_labels": {
+   "dining table": 1,
+   "person": 1
+  }
+ },
+ "50": {
+  "ocr_texts": [
+   "2CHSTEREOMIXER",
+   "AUX",
+   "CH2",
+   "CHI",
+   "GAIN",
+   "GAIN",
+   "INPUT",
+   "K.0-",
+   "OUTPUT",
+   "SIDEKICK",
+   "三#廿一"
+  ],
+  "yolo_labels": {
+   "book": 1,
+   "person": 2
+  }
+ },
+ "75": {
+  "ocr_texts": [
+   "CUE",
+   "CUE",
+   "GAIN",
+   "GAIN",
+   "HIGH",
+   "HIGH",
+   "LOW",
+   "MID",
+   "MID"
+  ],
+  "yolo_labels": {
+   "person": 1,
+   "remote": 1
+  }
+ }
+}

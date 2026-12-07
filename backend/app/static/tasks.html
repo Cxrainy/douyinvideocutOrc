@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>任务详情</title>
+<style>
+  :root {
+    --bg: #17181c;
+    --panel: #23242a;
+    --border: #34353d;
+    --text: #e8e8ea;
+    --muted: #9a9ba3;
+    --accent: #4a9eff;
+    --success: #3fb96a;
+    --danger: #e5484d;
+    --warning: #e8a13a;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 24px;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .back-link {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel);
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .back-link:hover {
+    color: var(--text);
+    border-color: var(--muted);
+  }
+  h1 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .btn-review {
+    display: none;
+    background-color: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    padding: 7px 16px;
+    border-radius: 4px;
+    font-weight: 500;
+    font-size: 13px;
+    transition: opacity 0.15s;
+  }
+  .btn-review:hover {
+    opacity: 0.9;
+  }
+  .panel {
+    background-color: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .grid-info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .info-label {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .info-value {
+    font-size: 14px;
+    font-weight: 500;
+    word-break: break-all;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    width: fit-content;
+  }
+  .badge-running {
+    background-color: rgba(74, 158, 255, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(74, 158, 255, 0.4);
+    animation: pulse 1.8s infinite ease-in-out;
+  }
+  .badge-success {
+    background-color: rgba(63, 185, 106, 0.15);
+    color: var(--success);
+    border: 1px solid rgba(63, 185, 106, 0.4);
+  }
+  .badge-danger {
+    background-color: rgba(229, 72, 77, 0.15);
+    color: var(--danger);
+    border: 1px solid rgba(229, 72, 77, 0.4);
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .progress-section {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+  }
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .stage-text {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .pct-text {
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background-color: var(--accent);
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+  .progress-fill.is-success {
+    background-color: var(--success);
+  }
+  .progress-fill.is-danger {
+    background-color: var(--danger);
+  }
+  .alert-box {
+    border-radius: 6px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    display: none;
+  }
+  .alert-title {
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .alert-warning {
+    background-color: rgba(232, 161, 58, 0.1);
+    border: 1px solid rgba(232, 161, 58, 0.4);
+    color: var(--warning);
+  }
+  .alert-warning ul {
+    padding-left: 18px;
+    margin: 0;
+  }
+  .alert-warning li {
+    margin-bottom: 4px;
+  }
+  .alert-warning li:last-child {
+    margin-bottom: 0;
+  }
+  .alert-danger {
+    background-color: rgba(229, 72, 77, 0.1);
+    border: 1px solid rgba(229, 72, 77, 0.4);
+    color: var(--danger);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .alert-info {
+    background-color: rgba(154, 155, 163, 0.1);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .log-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .log-console {
+    background-color: #111215;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    height: 360px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #d0d1d6;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .log-empty {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .not-found-panel {
+    display: none;
+    text-align: center;
+    padding: 48px 20px;
+  }
+  .not-found-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--danger);
+    margin-bottom: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="header-left">
+      <a href="/" class="back-link">返回首页</a>
+      <h1>任务详情</h1>
+    </div>
+    <a id="reviewLink" href="#" class="btn-review">进入复核</a>
+  </div>
+
+  <div id="notFoundPanel" class="panel not-found-panel">
+    <div class="not-found-title">任务不存在</div>
+    <a href="/" class="back-link">返回首页</a>
+  </div>
+
+  <div id="mainContent">
+    <div class="panel">
+      <div class="grid-info">
+        <div class="info-item">
+          <span class="info-label">任务 ID</span>
+          <span id="taskId" class="info-value">-</span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">视频文件</span>
+          <span id="videoFilename" class="info-value">-</span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">状态</span>
+          <div><span id="statusBadge" class="badge">-</span></div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">创建时间</span>
+          <span id="createdAt" class="info-value">-</span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">开始时间</span>
+          <span id="startedAt" class="info-value">-</span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">结束时间</span>
+          <span id="finishedAt" class="info-value">-</span>
+        </div>
+      </div>
+
+      <div class="progress-section">
+        <div class="progress-header">
+          <span id="currentStage" class="stage-text">准备中</span>
+          <span id="progressPctText" class="pct-text">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="modelStatusBox" class="alert-box alert-info"></div>
+
+    <div id="errorBox" class="alert-box alert-danger">
+      <div class="alert-title">错误信息</div>
+      <div id="errorMsgContent"></div>
+    </div>
+
+    <div id="warningsBox" class="alert-box alert-warning">
+      <div class="alert-title">告警信息</div>
+      <ul id="warningsList"></ul>
+    </div>
+
+    <div class="panel">
+      <div class="log-header">
+        <span class="log-title">任务日志 (最近 50 行)</span>
+        <span id="refreshStatus" class="info-label">自动刷新中...</span>
+      </div>
+      <div id="logConsole" class="log-console"><span class="log-empty">暂无日志</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const pathSegments = window.location.pathname.split('/').filter(Boolean);
+  const currentTaskId = pathSegments.length > 0 ? decodeURIComponent(pathSegments[pathSegments.length - 1]) : '';
+
+  const elMainContent = document.getElementById('mainContent');
+  const elNotFound = document.getElementById('notFoundPanel');
+  const elTaskId = document.getElementById('taskId');
+  const elVideoFilename = document.getElementById('videoFilename');
+  const elStatusBadge = document.getElementById('statusBadge');
+  const elCreatedAt = document.getElementById('createdAt');
+  const elStartedAt = document.getElementById('startedAt');
+  const elFinishedAt = document.getElementById('finishedAt');
+  const elCurrentStage = document.getElementById('currentStage');
+  const elProgressPctText = document.getElementById('progressPctText');
+  const elProgressFill = document.getElementById('progressFill');
+  const elModelStatusBox = document.getElementById('modelStatusBox');
+  const elErrorBox = document.getElementById('errorBox');
+  const elErrorMsgContent = document.getElementById('errorMsgContent');
+  const elWarningsBox = document.getElementById('warningsBox');
+  const elWarningsList = document.getElementById('warningsList');
+  const elLogConsole = document.getElementById('logConsole');
+  const elReviewLink = document.getElementById('reviewLink');
+  const elRefreshStatus = document.getElementById('refreshStatus');
+
+  let pollTimer = null;
+
+  function formatTime(val) {
+    if (!val) return '-';
+    return String(val).replace('T', ' ').replace(/\.\d+.*$/, '');
+  }
+
+  function formatModelStatus(status) {
+    if (!status) return '';
+    if (status === 'skipped') {
+      return '模型分析已跳过：未配置模型密钥，报告仅含算法分析结果';
+    }
+    return '模型分析状态：' + status;
+  }
+
+  function renderTask(data) {
+    elTaskId.textContent = data.task_id || currentTaskId || '-';
+    elVideoFilename.textContent = data.video_filename || '-';
+
+    const status = data.status || '排队中';
+    elStatusBadge.textContent = status;
+    elStatusBadge.className = 'badge';
+    elProgressFill.className = 'progress-fill';
+
+    if (status === '成功') {
+      elStatusBadge.classList.add('badge-success');
+      elProgressFill.classList.add('is-success');
+    } else if (status === '失败') {
+      elStatusBadge.classList.add('badge-danger');
+      elProgressFill.classList.add('is-danger');
+    } else {
+      elStatusBadge.classList.add('badge-running');
+    }
+
+    elCreatedAt.textContent = formatTime(data.created_at);
+    elStartedAt.textContent = formatTime(data.started_at);
+    elFinishedAt.textContent = formatTime(data.finished_at);
+
+    elCurrentStage.textContent = data.current_stage || status;
+    const pct = typeof data.progress_pct === 'number' ? Math.max(0, Math.min(100, Math.round(data.progress_pct))) : 0;
+    elProgressPctText.textContent = pct + '%';
+    elProgressFill.style.width = pct + '%';
+
+    if (data.model_analysis_status) {
+      elModelStatusBox.textContent = formatModelStatus(data.model_analysis_status);
+      elModelStatusBox.style.display = 'block';
+    } else {
+      elModelStatusBox.style.display = 'none';
+    }
+
+    if (data.error_msg) {
+      elErrorMsgContent.textContent = data.error_msg;
+      elErrorBox.style.display = 'block';
+    } else {
+      elErrorBox.style.display = 'none';
+    }
+
+    if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+      elWarningsList.innerHTML = '';
+      data.warnings.forEach(function(w) {
+        const li = document.createElement('li');
+        li.textContent = w;
+        elWarningsList.appendChild(li);
+      });
+      elWarningsBox.style.display = 'block';
+    } else {
+      elWarningsBox.style.display = 'none';
+    }
+
+    const isAtBottom = elLogConsole.scrollHeight - elLogConsole.clientHeight <= elLogConsole.scrollTop + 20;
+    if (Array.isArray(data.log_tail) && data.log_tail.length > 0) {
+      elLogConsole.textContent = data.log_tail.join('\n');
+      if (isAtBottom) {
+        elLogConsole.scrollTop = elLogConsole.scrollHeight;
+      }
+    } else {
+      elLogConsole.innerHTML = '<span class="log-empty">暂无日志</span>';
+    }
+
+    const isTerminal = (status === '成功' || status === '失败');
+    if (isTerminal) {
+      stopPolling();
+      elRefreshStatus.textContent = '任务已结束';
+      if (data.output_report_path && data.video_id) {
+        elReviewLink.href = '/review/' + encodeURIComponent(data.video_id);
+        elReviewLink.style.display = 'inline-block';
+      } else {
+        elReviewLink.style.display = 'none';
+      }
+    }
+  }
+
+  function show404() {
+    stopPolling();
+    elMainContent.style.display = 'none';
+    elReviewLink.style.display = 'none';
+    elNotFound.style.display = 'block';
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function fetchTask() {
+    if (!currentTaskId) {
+      show404();
+      return;
+    }
+    try {
+      const resp = await fetch('/api/v1/tasks/' + encodeURIComponent(currentTaskId), {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (resp.status === 404) {
+        show404();
+        return;
+      }
+      if (!resp.ok) {
+        elRefreshStatus.textContent = '获取状态失败 (' + resp.status + ')';
+        return;
+      }
+      const data = await resp.json();
+      renderTask(data);
+    } catch (err) {
+      elRefreshStatus.textContent = '网络请求异常';
+    }
+  }
+
+  fetchTask();
+  pollTimer = setInterval(fetchTask, 3000);
+})();
+</script>
+</body>
+</html>

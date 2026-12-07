@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>抖音短视频剪辑拆解工作台</title>
+  <style>
+    :root {
+      --bg: #17181c;
+      --panel: #23242a;
+      --panel-hover: #2b2c34;
+      --border: #34353d;
+      --text: #e8e8ea;
+      --muted: #9a9ba3;
+      --accent: #4a9eff;
+      --success: #3fb96a;
+      --danger: #e5484d;
+      --warning: #e8a13a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 48px;
+      background-color: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .topbar-subtitle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .global-status {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 3px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid transparent;
+    }
+
+    .global-status.error {
+      color: var(--danger);
+      border-color: rgba(229, 72, 77, 0.4);
+      background: rgba(229, 72, 77, 0.1);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .panel {
+      background-color: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text);
+      background-color: rgba(0, 0, 0, 0.15);
+      flex-shrink: 0;
+    }
+
+    /* Left Column: Upload Card */
+    .left-col {
+      width: 320px;
+      flex-shrink: 0;
+    }
+
+    .upload-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .drop-zone {
+      border: 1px dashed var(--border);
+      border-radius: 4px;
+      background-color: var(--bg);
+      padding: 28px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+      background-color: rgba(74, 158, 255, 0.05);
+    }
+
+    .drop-zone-title {
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .drop-zone-hint {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .file-selected {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .config-info {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      background-color: var(--bg);
+      padding: 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .config-note {
+      margin-top: 6px;
+      color: var(--warning);
+      font-size: 11px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background-color: var(--panel-hover);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      transition: opacity 0.15s, background-color 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--muted);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.9;
+      border-color: var(--accent);
+    }
+
+    .btn-sm {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    .upload-status {
+      font-size: 12px;
+      min-height: 18px;
+      text-align: center;
+    }
+
+    .upload-status.uploading { color: var(--accent); }
+    .upload-status.success { color: var(--success); }
+    .upload-status.fail { color: var(--danger); }
+
+    /* Right Column: Video Table */
+    .right-col {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .table-container {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background-color: var(--panel);
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    .video-title {
+      font-weight: 500;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .mono-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Status Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+
+    .badge-unready {
+      background-color: rgba(154, 155, 163, 0.12);
+      color: var(--muted);
+      border-color: rgba(154, 155, 163, 0.25);
+    }
+
+    @keyframes pulse-blue {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .badge-running {
+      background-color: rgba(74, 158, 255, 0.15);
+      color: var(--accent);
+      border-color: rgba(74, 158, 255, 0.35);
+      animation: pulse-blue 1.6s infinite ease-in-out;
+    }
+
+    .badge-done {
+      background-color: rgba(63, 185, 106, 0.15);
+      color: var(--success);
+      border-color: rgba(63, 185, 106, 0.35);
+    }
+
+    .badge-failed {
+      background-color: rgba(229, 72, 77, 0.15);
+      color: var(--danger);
+      border-color: rgba(229, 72, 77, 0.35);
+    }
+
+    .action-group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--muted);
+      padding: 32px 0;
+    }
+
+    /* Bottom Dock */
+    .bottom-dock {
+      height: 240px;
+      background-color: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      transition: height 0.2s ease;
+    }
+
+    .bottom-dock.collapsed {
+      height: 36px;
+    }
+
+    .dock-header {
+      height: 36px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: rgba(0, 0, 0, 0.2);
+      flex-shrink: 0;
+    }
+
+    .dock-title {
+      font-weight: 600;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dock-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .bottom-dock.collapsed .dock-body {
+      display: none;
+    }
+
+    .task-list-pane {
+      width: 55%;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+    }
+
+    .task-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 150px 80px;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .task-row:hover {
+      background-color: var(--panel-hover);
+    }
+
+    .task-row.active {
+      background-color: rgba(74, 158, 255, 0.12);
+      border-left: 2px solid var(--accent);
+    }
+
+    .task-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .task-file-stage {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .task-stage {
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .progress-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 6px;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background-color: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .console-pane {
+      width: 45%;
+      background-color: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .console-header {
+      padding: 6px 12px;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background-color: rgba(255, 255, 255, 0.02);
+      flex-shrink: 0;
+    }
+
+    .console-output {
+      flex: 1;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text);
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-title">抖音短视频剪辑拆解工作台</div>
+      <div class="topbar-subtitle">视频列表 · 上传 · 任务队列</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <a href="/settings" class="global-status" style="text-decoration:none;color:var(--accent);">系统管理</a>
+      <div id="globalStatus" class="global-status">就绪 · 每 5 秒自动同步</div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Upload Card -->
+    <section class="panel left-col">
+      <div class="panel-header">
+        <span>本地视频上传</span>
+      </div>
+      <div class="upload-body">
+        <div id="dropZone" class="drop-zone">
+          <div class="drop-zone-title">点击选择或拖拽视频文件至此</div>
+          <div id="selectedFileName" class="drop-zone-hint">未选择文件</div>
+          <input type="file" id="fileInput" accept=".mp4,.mov,.m4v,.webm" style="display: none;">
+        </div>
+
+        <div class="config-info">
+          <div id="configLimitLine">支持格式：MP4 / MOV / M4V / WEBM，单文件上限 2 GB</div>
+          <div id="configDurationLine">建议时长：推荐 15–60 秒，3 分钟以内可分析</div>
+          <div id="configNoteLine" class="config-note">单文件上限 2 GB，与需求文档 v1.3 一致</div>
+        </div>
+
+        <button id="uploadBtn" class="btn btn-primary" disabled>上传并开始分析</button>
+        <div id="uploadStatusText" class="upload-status"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Video List -->
+    <section class="panel right-col">
+      <div class="panel-header">
+        <span>视频列表</span>
+        <button id="manualRefreshBtn" class="btn btn-sm">立即刷新</button>
+      </div>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>视频名称</th>
+              <th style="width: 100px;">时长</th>
+              <th style="width: 110px;">大小</th>
+              <th style="width: 100px;">状态</th>
+              <th style="width: 200px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="videoTableBody">
+            <tr><td colspan="5" class="empty-row">正在加载视频数据...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Collapsible Dock -->
+  <footer id="bottomDock" class="bottom-dock">
+    <div class="dock-header">
+      <div class="dock-title">
+        <span>任务队列与实时日志</span>
+        <span id="taskCountText" style="color: var(--muted); font-weight: normal;">(0)</span>
+      </div>
+      <button id="toggleDockBtn" class="btn btn-sm">收起面板</button>
+    </div>
+    <div class="dock-body">
+      <div id="taskListPane" class="task-list-pane">
+        <div class="empty-row">暂无任务记录</div>
+      </div>
+      <div class="console-pane">
+        <div id="consoleHeader" class="console-header">任务日志终端（点击左侧任务行加载最近 50 行日志）</div>
+        <pre id="consoleOutput" class="console-output">未选择任何任务</pre>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const globalStatus = document.getElementById('globalStatus');
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      const selectedFileName = document.getElementById('selectedFileName');
+      const configLimitLine = document.getElementById('configLimitLine');
+      const configNoteLine = document.getElementById('configNoteLine');
+      const uploadBtn = document.getElementById('uploadBtn');
+      const uploadStatusText = document.getElementById('uploadStatusText');
+      const videoTableBody = document.getElementById('videoTableBody');
+      const manualRefreshBtn = document.getElementById('manualRefreshBtn');
+      const bottomDock = document.getElementById('bottomDock');
+      const toggleDockBtn = document.getElementById('toggleDockBtn');
+      const taskListPane = document.getElementById('taskListPane');
+      const taskCountText = document.getElementById('taskCountText');
+      const consoleHeader = document.getElementById('consoleHeader');
+      const consoleOutput = document.getElementById('consoleOutput');
+
+      let selectedFile = null;
+      let activeTaskId = null;
+
+      function setStatusMessage(msg, isError) {
+        globalStatus.textContent = msg;
+        if (isError) {
+          globalStatus.classList.add('error');
+        } else {
+          globalStatus.classList.remove('error');
+        }
+      }
+
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDuration(duration_s) {
+        if (typeof duration_s !== 'number' || isNaN(duration_s) || duration_s < 0) {
+          return '—';
+        }
+        return duration_s.toFixed(1) + ' 秒';
+      }
+
+      function formatSizeMB(size_bytes) {
+        if (typeof size_bytes !== 'number' || isNaN(size_bytes) || size_bytes < 0) {
+          return '0.0 MB';
+        }
+        return (size_bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function getStatusBadgeHtml(status) {
+        const safeStatus = escapeHtml(status || '未分析');
+        let cls = 'badge-unready';
+        if (status === '分析中') cls = 'badge-running';
+        else if (status === '已分析') cls = 'badge-done';
+        else if (status === '失败') cls = 'badge-failed';
+        return '<span class="badge ' + cls + '">' + safeStatus + '</span>';
+      }
+
+      // 1. Load Config
+      async function fetchConfig() {
+        try {
+          const res = await fetch('/api/v1/config');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const maxMb = data.max_upload_size_mb !== undefined ? data.max_upload_size_mb : '--';
+          let extDisplay = 'MP4 / MOV / M4V / WEBM';
+          if (Array.isArray(data.allowed_video_extensions) && data.allowed_video_extensions.length > 0) {
+            extDisplay = data.allowed_video_extensions
+              .map(function (e) { return String(e).replace(/^\./, '').toUpperCase(); })
+              .join(' / ');
+          }
+          const limitDisplay = (typeof maxMb === 'number' && maxMb >= 1024) ? (maxMb / 1024) + ' GB' : (maxMb + ' MB');
+          configLimitLine.textContent = '支持格式：' + extDisplay + '，单文件上限 ' + limitDisplay;
+          configNoteLine.textContent = '单文件上限 ' + limitDisplay + '，与需求文档 v1.3 一致';
+        } catch (err) {
+          setStatusMessage('读取配置失败：' + err.message, true);
+        }
+      }
+
+      // 2. Load Videos
+      async function fetchVideos() {
+        try {
+          const res = await fetch('/api/v1/videos');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const items = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : (Array.isArray(data.videos) ? data.videos : []));
+          renderVideos(items);
+          return true;
+        } catch (err) {
+          setStatusMessage('加载视频列表失败：' + err.message, true);
+          return false;
+        }
+      }
+
+      function renderVideos(items) {
+        if (!items || items.length === 0) {
+          videoTableBody.innerHTML = '<tr><td colspan="5" class="empty-row">暂无视频记录，请在左侧上传视频</td></tr>';
+          return;
+        }
+
+        const rowsHtml = items.map(function (item) {
+          const titleText = escapeHtml(item.title || '未命名视频');
+          const durationText = formatDuration(item.duration_s);
+          const sizeText = formatSizeMB(item.size_bytes);
+          const badgeHtml = getStatusBadgeHtml(item.status);
+
+          let actionsHtml = '';
+          if (item.status === '未分析' || item.status === '失败') {
+            actionsHtml = '<button class="btn btn-sm btn-primary js-start-analyze" data-video-id="' + escapeHtml(item.video_id) + '">开始分析</button>';
+          } else if (item.status === '分析中') {
+            const taskUrl = '/tasks/' + encodeURIComponent(item.latest_task_id || '');
+            actionsHtml = '<a class="btn btn-sm" href="' + escapeHtml(taskUrl) + '">查看任务</a>';
+          } else if (item.status === '已分析') {
+            const reviewUrl = item.review_url || '#';
+            actionsHtml = '<a class="btn btn-sm btn-primary" href="' + escapeHtml(reviewUrl) + '">进入复核</a>';
+            if (item.has_recipe) {
+              const recipeUrl = item.recipe_download_url || '#';
+              actionsHtml += '<a class="btn btn-sm" href="' + escapeHtml(recipeUrl) + '" download>导出配方</a>';
+            }
+          }
+
+          return (
+            '<tr>' +
+              '<td><div class="video-title">' + titleText + '</div></td>' +
+              '<td class="mono-num">' + durationText + '</td>' +
+              '<td class="mono-num">' + sizeText + '</td>' +
+              '<td>' + badgeHtml + '</td>' +
+              '<td><div class="action-group">' + actionsHtml + '</div></td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        videoTableBody.innerHTML = rowsHtml;
+      }
+
+      // Handle "开始分析" button click in video table
+      videoTableBody.addEventListener('click', async function (e) {
+        const btn = e.target.closest('.js-start-analyze');
+        if (!btn) return;
+        const videoId = btn.getAttribute('data-video-id');
+        if (!videoId) return;
+
+        btn.disabled = true;
+        btn.textContent = '提交中...';
+        try {
+          const res = await fetch('/api/v1/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ video_id: videoId })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          setStatusMessage('已提交视频分析任务', false);
+          await refreshAll();
+        } catch (err) {
+          setStatusMessage('提交分析任务失败：' + err.message, true);
+          btn.disabled = false;
+          btn.textContent = '开始分析';
+        }
+      });
+
+      // 3. Load Tasks
+      async function fetchTasks() {
+        try {
+          const res = await fetch('/api/v1/tasks');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const items = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : (Array.isArray(data.tasks) ? data.tasks : []));
+          renderTasks(items);
+          if (activeTaskId) {
+            await fetchTaskDetail(activeTaskId, true);
+          }
+          return true;
+        } catch (err) {
+          setStatusMessage('加载任务列表失败：' + err.message, true);
+          return false;
+        }
+      }
+
+      function renderTasks(items) {
+        taskCountText.textContent = '(' + (items ? items.length : 0) + ')';
+        if (!items || items.length === 0) {
+          taskListPane.innerHTML = '<div class="empty-row">暂无任务记录</div>';
+          return;
+        }
+
+        const html = items.map(function (t) {
+          const tid = t.task_id || '';
+          const isActive = tid === activeTaskId;
+          const pct = Math.max(0, Math.min(100, Number(t.progress_pct) || 0));
+          const stage = t.current_stage ? '(' + escapeHtml(t.current_stage) + ')' : '';
+          const badgeHtml = getStatusBadgeHtml(t.status);
+
+          return (
+            '<div class="task-row' + (isActive ? ' active' : '') + '" data-task-id="' + escapeHtml(tid) + '">' +
+              '<div class="task-id" title="' + escapeHtml(tid) + '">' + escapeHtml(tid) + '</div>' +
+              '<div class="task-file-stage" title="' + escapeHtml(t.video_filename || '') + '">' +
+                '<span>' + escapeHtml(t.video_filename || '未知文件') + '</span>' +
+                '<span class="task-stage">' + stage + '</span>' +
+              '</div>' +
+              '<div class="progress-cell">' +
+                '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+                '<span class="mono-num">' + pct + '%</span>' +
+              '</div>' +
+              '<div>' + badgeHtml + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        taskListPane.innerHTML = html;
+      }
+
+      async function fetchTaskDetail(taskId, silent) {
+        if (!taskId) return;
+        try {
+          if (!silent) {
+            consoleHeader.textContent = '任务日志终端 · 正在加载任务 ' + taskId + ' ...';
+          }
+          const res = await fetch('/api/v1/tasks/' + encodeURIComponent(taskId));
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const logTail = Array.isArray(data.log_tail) ? data.log_tail.slice(-50) : [];
+          consoleHeader.textContent = '任务日志终端 · 任务ID: ' + taskId + '（最近 50 行）';
+          consoleOutput.textContent = logTail.length > 0 ? logTail.join('\n') : '暂无日志输出';
+          consoleOutput.scrollTop = consoleOutput.scrollHeight;
+        } catch (err) {
+          setStatusMessage('获取任务日志失败：' + err.message, true);
+        }
+      }
+
+      taskListPane.addEventListener('click', function (e) {
+        const row = e.target.closest('.task-row');
+        if (!row) return;
+        const tid = row.getAttribute('data-task-id');
+        if (!tid) return;
+        activeTaskId = tid;
+        const allRows = taskListPane.querySelectorAll('.task-row');
+        allRows.forEach(function (r) {
+          r.classList.toggle('active', r.getAttribute('data-task-id') === activeTaskId);
+        });
+        fetchTaskDetail(activeTaskId, false);
+      });
+
+      // 4. Upload Drag-Drop & File Input
+      function selectFile(file) {
+        if (!file) return;
+        selectedFile = file;
+        selectedFileName.textContent = file.name + ' (' + formatSizeMB(file.size) + ')';
+        selectedFileName.classList.add('file-selected');
+        uploadBtn.disabled = false;
+        uploadStatusText.textContent = '';
+        uploadStatusText.className = 'upload-status';
+      }
+
+      dropZone.addEventListener('click', function () {
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', function () {
+        if (fileInput.files && fileInput.files.length > 0) {
+          selectFile(fileInput.files[0]);
+        }
+      });
+
+      dropZone.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+
+      dropZone.addEventListener('dragleave', function () {
+        dropZone.classList.remove('dragover');
+      });
+
+      dropZone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          selectFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      uploadBtn.addEventListener('click', async function () {
+        if (!selectedFile) return;
+
+        uploadBtn.disabled = true;
+        uploadStatusText.textContent = '上传中';
+        uploadStatusText.className = 'upload-status uploading';
+
+        try {
+          const formData = new FormData();
+          formData.append('file', selectedFile);
+
+          const res = await fetch('/api/v1/analyze', {
+            method: 'POST',
+            body: formData
+          });
+
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+
+          uploadStatusText.textContent = '成功';
+          uploadStatusText.className = 'upload-status success';
+          selectedFile = null;
+          fileInput.value = '';
+          selectedFileName.textContent = '未选择文件';
+          selectedFileName.classList.remove('file-selected');
+          await refreshAll();
+        } catch (err) {
+          uploadStatusText.textContent = '失败';
+          uploadStatusText.className = 'upload-status fail';
+          uploadBtn.disabled = false;
+          setStatusMessage('文件上传失败：' + err.message, true);
+        }
+      });
+
+      // 5. Bottom Dock Collapse Toggle
+      toggleDockBtn.addEventListener('click', function () {
+        const isCollapsed = bottomDock.classList.toggle('collapsed');
+        toggleDockBtn.textContent = isCollapsed ? '展开面板' : '收起面板';
+      });
+
+      // 6. Auto-refresh Loop
+      async function refreshAll() {
+        const ok1 = await fetchVideos();
+        const ok2 = await fetchTasks();
+        if (ok1 && ok2) {
+          const now = new Date();
+          const pad = function (n) { return String(n).padStart(2, '0'); };
+          const timeStr = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+          setStatusMessage('数据同步正常 · 上次更新 ' + timeStr, false);
+        }
+      }
+
+      manualRefreshBtn.addEventListener('click', function () {
+        refreshAll();
+      });
+
+      fetchConfig();
+      refreshAll();
+      setInterval(refreshAll, 5000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统管理 - 抖音短视频剪辑拆解工作台</title>
+<style>
+:root {
+  --bg: #17181c;
+  --panel: #23242a;
+  --panel-hover: #2b2c34;
+  --border: #34353d;
+  --text: #e8e8ea;
+  --muted: #9a9ba3;
+  --accent: #4a9eff;
+  --success: #3fb96a;
+  --danger: #e5484d;
+  --warning: #e8a13a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+.topbar {
+  height: 48px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar-left { display: flex; align-items: baseline; gap: 10px; }
+.topbar-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.topbar-sub { font-size: 12px; color: var(--muted); }
+.container {
+  max-width: 860px;
+  margin: 24px auto 48px;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 18px 20px;
+}
+.card-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.card-desc {
+  color: var(--muted);
+  margin-bottom: 16px;
+  font-size: 12.5px;
+}
+.form-row {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.form-row label {
+  font-size: 12px;
+  color: var(--muted);
+}
+input[type="text"], input[type="password"] {
+  background: rgba(0,0,0,0.25);
+  border: 1px solid var(--border);
+  color: var(--text);
+  height: 32px;
+  border-radius: 3px;
+  padding: 0 10px;
+  font-size: 13px;
+  outline: none;
+  width: 100%;
+}
+input[type="text"]:focus, input[type="password"]:focus {
+  border-color: var(--accent);
+}
+.btn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 3px;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover { background: var(--panel-hover); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+.btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
+.btn-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+.btn-danger:hover { background: rgba(229, 72, 77, 0.12); }
+.msg-line {
+  margin-top: 10px;
+  min-height: 20px;
+  font-size: 12.5px;
+}
+.msg-ok { color: var(--success); }
+.msg-err { color: var(--danger); }
+.status-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.kv-grid {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  row-gap: 8px;
+  column-gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.kv-label { color: var(--muted); }
+.kv-val { color: var(--text); word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.global-status {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  font-family: inherit;
+}
+.badge-ok {
+  color: var(--success);
+  border-color: rgba(63, 185, 106, 0.45);
+  background: rgba(63, 185, 106, 0.1);
+}
+.badge-warn {
+  color: var(--warning);
+  border-color: rgba(232, 161, 58, 0.45);
+  background: rgba(232, 161, 58, 0.1);
+}
+.badge-err {
+  color: var(--danger);
+  border-color: rgba(229, 72, 77, 0.45);
+  background: rgba(229, 72, 77, 0.1);
+}
+.note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+table.dir-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+table.dir-table th, table.dir-table td {
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  text-align: left;
+}
+table.dir-table th {
+  background: rgba(0,0,0,0.2);
+  color: var(--muted);
+  font-weight: 500;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-left">
+    <span class="topbar-title">抖音短视频剪辑拆解工作台</span>
+    <span class="topbar-sub">系统管理</span>
+  </div>
+  <a href="/" class="btn">返回首页</a>
+</header>
+
+<main class="container">
+  <!-- 1. 模型配置 -->
+  <section class="card">
+    <div class="card-title">模型配置</div>
+    <p class="card-desc">分析模型由用户自带（BYOK）：填入第三方 OpenAI 兼容接口的地址与密钥，分析调用走该接口。密钥只保存在本机 .env 文件中，不会上传或写入代码仓库。保存前需先点击「测试连接」：用一张图片做最小调用探测，验证地址、密钥与图片能力，测试通过后才能保存。</p>
+
+    <div class="form-row">
+      <label for="baseUrlInput">接口地址 (BASE_URL)</label>
+      <input type="text" id="baseUrlInput" placeholder="https://你的接口地址/v1" autocomplete="off">
+    </div>
+    <div class="form-row">
+      <label for="apiKeyInput">密钥 (API_KEY)</label>
+      <input type="password" id="apiKeyInput" placeholder="粘贴你的 API 密钥" autocomplete="off">
+    </div>
+    <div class="form-row">
+      <label for="modelInput">模型名称</label>
+      <input type="text" id="modelInput" placeholder="gemini-4-argon" autocomplete="off">
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn" id="btnTest">测试连接</button>
+      <button type="button" class="btn btn-primary" id="btnSave">保存配置</button>
+      <button type="button" class="btn btn-danger" id="btnClear">清除密钥</button>
+    </div>
+
+    <div id="formMsg" class="msg-line" role="status"></div>
+
+    <div id="statusBox" class="status-box">
+      <div class="kv-grid">
+        <div class="kv-label">当前状态</div>
+        <div><span id="stConfiguredBadge" class="global-status badge-warn">未配置</span></div>
+        <div class="kv-label">接口地址</div>
+        <div class="kv-val" id="stBaseUrl">未配置</div>
+        <div class="kv-label">模型名称</div>
+        <div class="kv-val" id="stModel">未配置</div>
+        <div class="kv-label">密钥</div>
+        <div class="kv-val" id="stKeyMasked">未配置</div>
+      </div>
+      <div class="note" id="stNote">保存后立即生效，无需重启服务；下一次分析任务将使用新配置。</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">分析设置</div>
+    <p class="card-desc">调整分析参数，保存后立即生效，无需重启服务。</p>
+    <div class="form-row">
+      <label for="sceneThresholdInput">切点检测阈值</label>
+      <input type="number" id="sceneThresholdInput" min="1" max="100" step="1" autocomplete="off">
+    </div>
+    <p class="note">数值越低越容易检出切点，数值越高判定越严格。默认 20，可设置 1–100。</p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" id="btnSaveThreshold">保存阈值</button>
+    </div>
+    <div id="thresholdMsg" class="msg-line" role="status"></div>
+  </section>
+
+  <!-- 2. 分析器配置自检 -->
+  <section class="card">
+    <div class="card-title">分析器配置自检</div>
+    <p class="card-desc">验证分析器子进程能否读取到当前配置（与真实分析任务读取配置的方式一致）。</p>
+    <div>
+      <button type="button" class="btn" id="btnCheck">运行自检</button>
+    </div>
+    <div id="checkResult" class="status-box" style="display:none;">
+      <div class="kv-grid">
+        <div class="kv-label">配置状态</div>
+        <div><span id="chkBadge" class="global-status badge-warn">未配置</span></div>
+        <div class="kv-label">接口地址</div>
+        <div class="kv-val" id="chkBaseUrl">-</div>
+        <div class="kv-label">模型</div>
+        <div class="kv-val" id="chkModel">-</div>
+        <div class="kv-label">密钥已读取</div>
+        <div class="kv-val" id="chkKeyPresent">否</div>
+      </div>
+    </div>
+    <div class="note">自检只读取配置，不会发起任何模型调用，不消耗额度。</div>
+  </section>
+
+  <!-- 3. 系统状态 -->
+  <section class="card">
+    <div class="card-title">系统状态</div>
+    <div class="kv-grid" style="margin-top:10px;">
+      <div class="kv-label">服务状态</div>
+      <div><span id="sysService" class="global-status badge-ok">运行中</span></div>
+      <div class="kv-label">模型配置</div>
+      <div><span id="sysModelCfg" class="global-status badge-warn">未配置</span></div>
+      <div class="kv-label">上传大小上限</div>
+      <div class="kv-val" id="sysMaxUpload">-</div>
+    </div>
+
+    <table class="dir-table">
+      <thead>
+        <tr>
+          <th>数据目录</th>
+          <th>状态</th>
+          <th>文件数</th>
+        </tr>
+      </thead>
+      <tbody id="dirTableBody">
+        <tr><td class="mono">data/raw</td><td>-</td><td>0</td></tr>
+        <tr><td class="mono">data/export</td><td>-</td><td>0</td></tr>
+        <tr><td class="mono">data/tasks</td><td>-</td><td>0</td></tr>
+      </tbody>
+    </table>
+    <div class="note">目录文件数为实时读取值。</div>
+  </section>
+</main>
+
+<script>
+(function() {
+  const baseUrlInput = document.getElementById('baseUrlInput');
+  const apiKeyInput = document.getElementById('apiKeyInput');
+  const modelInput = document.getElementById('modelInput');
+  const btnTest = document.getElementById('btnTest');
+  const btnSave = document.getElementById('btnSave');
+  const btnClear = document.getElementById('btnClear');
+  const formMsg = document.getElementById('formMsg');
+
+  const stConfiguredBadge = document.getElementById('stConfiguredBadge');
+  const stBaseUrl = document.getElementById('stBaseUrl');
+  const stModel = document.getElementById('stModel');
+  const stKeyMasked = document.getElementById('stKeyMasked');
+  const stNote = document.getElementById('stNote');
+
+  let lastTestedPass = null;
+
+  function currentFormValues() {
+    return {
+      base_url: baseUrlInput.value.trim(),
+      api_key: apiKeyInput.value.trim(),
+      model: modelInput.value.trim() || 'gemini-4-argon'
+    };
+  }
+
+  function formMatchesTestPass() {
+    if (!lastTestedPass) return false;
+    const cur = currentFormValues();
+    return cur.base_url === lastTestedPass.base_url
+      && cur.api_key === lastTestedPass.api_key
+      && cur.model === lastTestedPass.model;
+  }
+
+  [baseUrlInput, apiKeyInput, modelInput].forEach(function(el) {
+    el.addEventListener('input', function() { lastTestedPass = null; });
+  });
+
+  const btnCheck = document.getElementById('btnCheck');
+  const checkResult = document.getElementById('checkResult');
+  const chkBadge = document.getElementById('chkBadge');
+  const chkBaseUrl = document.getElementById('chkBaseUrl');
+  const chkModel = document.getElementById('chkModel');
+  const chkKeyPresent = document.getElementById('chkKeyPresent');
+
+  const sysService = document.getElementById('sysService');
+  const sysModelCfg = document.getElementById('sysModelCfg');
+  const sysMaxUpload = document.getElementById('sysMaxUpload');
+  const dirTableBody = document.getElementById('dirTableBody');
+
+  function setMsg(text, isOk) {
+    formMsg.textContent = text || '';
+    formMsg.className = 'msg-line ' + (text ? (isOk ? 'msg-ok' : 'msg-err') : '');
+  }
+
+  function setBadge(el, configured) {
+    el.textContent = configured ? '已配置' : '未配置';
+    el.className = 'global-status ' + (configured ? 'badge-ok' : 'badge-warn');
+  }
+
+  function renderModelSettings(data, syncInputs) {
+    const isCfg = Boolean(data && data.configured);
+    setBadge(stConfiguredBadge, isCfg);
+    stBaseUrl.textContent = (data && data.base_url) ? data.base_url : '未配置';
+    stModel.textContent = (data && data.model) ? data.model : '未配置';
+    stKeyMasked.textContent = (data && data.api_key_masked) ? data.api_key_masked : '未配置';
+    if (data && data.note) {
+      stNote.textContent = data.note;
+    } else {
+      stNote.textContent = '保存后立即生效，无需重启服务；下一次分析任务将使用新配置。';
+    }
+    if (syncInputs && data) {
+      baseUrlInput.value = data.base_url || '';
+      modelInput.value = data.model || '';
+    }
+    apiKeyInput.value = '';
+  }
+
+  function renderSystemStatus(data) {
+    if (!data) return;
+    const running = data.service === 'running';
+    sysService.textContent = running ? '运行中' : '异常';
+    sysService.className = 'global-status ' + (running ? 'badge-ok' : 'badge-err');
+
+    setBadge(sysModelCfg, Boolean(data.model_configured));
+    sysMaxUpload.textContent = (data.max_upload_size_mb != null) ? ((data.max_upload_size_mb >= 1024) ? (data.max_upload_size_mb / 1024) + ' GB' : data.max_upload_size_mb + ' MB') : '-';
+
+    while (dirTableBody.firstChild) {
+      dirTableBody.removeChild(dirTableBody.firstChild);
+    }
+    const defaultDirs = [
+      { name: 'data/raw', exists: false, files: 0 },
+      { name: 'data/export', exists: false, files: 0 },
+      { name: 'data/tasks', exists: false, files: 0 }
+    ];
+    const dirs = Array.isArray(data.directories) && data.directories.length ? data.directories : defaultDirs;
+    dirs.forEach(function(d) {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      tdName.className = 'mono';
+      tdName.textContent = d.name || '';
+      const tdExists = document.createElement('td');
+      tdExists.textContent = d.exists ? '已就绪' : '未创建';
+      const tdFiles = document.createElement('td');
+      tdFiles.className = 'mono';
+      tdFiles.textContent = String(typeof d.files === 'number' ? d.files : 0);
+      tr.appendChild(tdName);
+      tr.appendChild(tdExists);
+      tr.appendChild(tdFiles);
+      dirTableBody.appendChild(tr);
+    });
+  }
+
+  async function fetchModelSettings(syncInputs) {
+    try {
+      const res = await fetch('/api/v1/settings/model');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      renderModelSettings(data, syncInputs);
+    } catch (e) {
+      setMsg('请求失败，请检查服务是否运行', false);
+    }
+  }
+
+  async function fetchSystemStatus() {
+    try {
+      const res = await fetch('/api/v1/settings/status');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      renderSystemStatus(data);
+      syncThresholdInput(data);
+    } catch (e) {
+      setMsg('请求失败，请检查服务是否运行', false);
+    }
+  }
+
+  btnSave.addEventListener('click', async function() {
+    const base_url = baseUrlInput.value.trim();
+    const api_key = apiKeyInput.value.trim();
+    const model = modelInput.value.trim();
+
+    if (!api_key) {
+      setMsg('请填写密钥', false);
+      return;
+    }
+    if (!formMatchesTestPass()) {
+      setMsg('请先点击「测试连接」，测试通过后再保存', false);
+      return;
+    }
+    btnSave.disabled = true;
+    setMsg('正在保存配置...', true);
+    try {
+      const res = await fetch('/api/v1/settings/model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_url: base_url, api_key: api_key, model: model })
+      });
+      const data = await res.json().catch(function() { return {}; });
+      if (!res.ok) {
+        setMsg(data.detail || '保存失败，请检查输入参数', false);
+        return;
+      }
+      lastTestedPass = null;
+      renderModelSettings(data, true);
+      setMsg('配置已保存，立即生效。', true);
+      await fetchModelSettings(true);
+      await fetchSystemStatus();
+    } catch (e) {
+      setMsg('请求失败，请检查服务是否运行', false);
+    } finally {
+      btnSave.disabled = false;
+    }
+  });
+
+  const sceneThresholdInput = document.getElementById('sceneThresholdInput');
+  const btnSaveThreshold = document.getElementById('btnSaveThreshold');
+  const thresholdMsg = document.getElementById('thresholdMsg');
+
+  function setThresholdMsg(text, isOk) {
+    thresholdMsg.textContent = text || '';
+    thresholdMsg.className = 'msg-line ' + (text ? (isOk ? 'msg-ok' : 'msg-err') : '');
+  }
+
+  function syncThresholdInput(data) {
+    if (!data || typeof data.scene_detection_threshold !== 'number') return;
+    if (document.activeElement === sceneThresholdInput) return;
+    sceneThresholdInput.value = String(data.scene_detection_threshold);
+  }
+
+  btnSaveThreshold.addEventListener('click', async function() {
+    const raw = sceneThresholdInput.value.trim();
+    btnSaveThreshold.disabled = true;
+    setThresholdMsg('正在保存...', true);
+    try {
+      const res = await fetch('/api/v1/settings/scene-threshold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: raw })
+      });
+      const data = await res.json().catch(function() { return {}; });
+      if (!res.ok) {
+        setThresholdMsg(data.detail || '保存失败，请检查输入', false);
+        return;
+      }
+      sceneThresholdInput.value = String(data.scene_detection_threshold);
+      setThresholdMsg('阈值已保存，立即生效。', true);
+      await fetchSystemStatus();
+    } catch (error) {
+      setThresholdMsg('请求失败，请检查服务是否运行', false);
+    } finally {
+      btnSaveThreshold.disabled = false;
+    }
+  });
+
+  btnTest.addEventListener('click', async function() {
+    const base_url = baseUrlInput.value.trim();
+    const api_key = apiKeyInput.value.trim();
+    const model = modelInput.value.trim() || 'gemini-4-argon';
+    if (!base_url || !api_key) {
+      setMsg('请先填写接口地址与密钥再测试', false);
+      return;
+    }
+    btnTest.disabled = true;
+    setMsg('正在测试连接...', true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(function() { controller.abort(); }, 35000);
+    try {
+      const res = await fetch('/api/v1/settings/model/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_url: base_url, api_key: api_key, model: model }),
+        signal: controller.signal
+      });
+      const data = await res.json().catch(function() { return {}; });
+      if (!res.ok) {
+        lastTestedPass = null;
+        setMsg(data.detail || data.message || '测试连接失败', false);
+        return;
+      }
+      if (data.ok) {
+        lastTestedPass = { base_url: base_url, api_key: api_key, model: model };
+        setMsg((data.message || '连接成功') + '，现在可以保存配置。', true);
+      } else {
+        lastTestedPass = null;
+        setMsg((data.message || '连接失败') + '，未保存配置。', false);
+      }
+    } catch (e) {
+      lastTestedPass = null;
+      if (e && e.name === 'AbortError') {
+        setMsg('测试连接超时（超过 35 秒），请检查接口地址或稍后重试', false);
+      } else {
+        setMsg('请求失败，请检查服务是否运行', false);
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      btnTest.disabled = false;
+    }
+  });
+
+  btnClear.addEventListener('click', async function() {
+    const confirmed = window.confirm('确定要清除已保存的模型密钥吗？清除后模型分析将跳过，直到重新配置。');
+    if (!confirmed) return;
+    btnClear.disabled = true;
+    try {
+      const res = await fetch('/api/v1/settings/model/clear', { method: 'POST' });
+      const data = await res.json().catch(function() { return {}; });
+      if (!res.ok) {
+        setMsg(data.detail || '清除密钥失败', false);
+        return;
+      }
+      lastTestedPass = null;
+      renderModelSettings(data, true);
+      setMsg('已清除保存的模型密钥。', true);
+      await fetchModelSettings(true);
+      await fetchSystemStatus();
+    } catch (e) {
+      setMsg('请求失败，请检查服务是否运行', false);
+    } finally {
+      btnClear.disabled = false;
+    }
+  });
+
+  btnCheck.addEventListener('click', async function() {
+    btnCheck.disabled = true;
+    try {
+      const res = await fetch('/api/v1/settings/model/config-check');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      checkResult.style.display = 'block';
+      setBadge(chkBadge, Boolean(data.configured));
+      chkBaseUrl.textContent = data.base_url ? data.base_url : '未配置';
+      chkModel.textContent = data.model ? data.model : '未配置';
+      chkKeyPresent.textContent = data.key_present ? '是' : '否';
+    } catch (e) {
+      setMsg('请求失败，请检查服务是否运行', false);
+    } finally {
+      btnCheck.disabled = false;
+    }
+  });
+
+  fetchModelSettings(true);
+  fetchSystemStatus();
+})();
+</script>
+</body>
+</html>
