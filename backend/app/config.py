@@ -85,7 +85,7 @@ def _read_csv(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 class Settings:
     """Immutable application settings."""
 
-    # Infrastructure (built from parts so .env.example stays the contract)
+    # Infrastructure (connection strings are read from the environment only)
     postgres_url: str
     redis_url: str
 
@@ -106,12 +106,7 @@ class Settings:
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Load settings from the environment. Result is cached per process."""
-    pg_user = _read_required("POSTGRES_USER")
-    pg_password = _read_required("POSTGRES_PASSWORD")
-    pg_db = _read_required("POSTGRES_DB")
-    pg_host = _read_str("POSTGRES_HOST", "postgres")
-    pg_port = _read_int("POSTGRES_PORT", default=5432)
-    postgres_url = f"postgresql://{pg_user}:{pg_password}@{pg_host}:{pg_port}/{pg_db}"
+    postgres_url = _read_required("POSTGRES_URL")
     return Settings(
         postgres_url=postgres_url,
         redis_url=_read_required("REDIS_URL"),
