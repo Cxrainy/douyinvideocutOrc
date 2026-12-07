@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
+import zipfile
 import shutil
 import subprocess
 import sys
@@ -15,6 +17,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 
 from .admin import analyzer_env
 from .config import get_settings
@@ -721,3 +724,584 @@ def download_recipe(video_id: str) -> FileResponse:
         filename=filename,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Video package (vfa-package/1) export / import and video deletion.
+# ---------------------------------------------------------------------------
+
+_PKG_ID_RE = re.compile(r"^[A-Za-z0-9-]+$")
+_MAX_PACKAGE_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
+_PKG_VIDEO_ENTRY_RE = re.compile(r"^video\.(mp4|mov|mkv|webm)$", re.IGNORECASE)
+_PKG_JSON_ENTRIES = ("manifest.json", "report.json", "recipe.json", "review.json")
+
+
+def _package_project_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _package_read_json(zf: zipfile.ZipFile, name: str) -> Any:
+    return json.loads(zf.read(name).decode("utf-8"))
+
+
+def _is_within_dir(path: Path, base: Path) -> bool:
+    return path.resolve(strict=False).is_relative_to(base.resolve())
+
+
+def _remove_package_temp(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+@router.delete("/api/v1/videos/{video_id:path}")
+def delete_video(video_id: str):
+    if not _PKG_ID_RE.fullmatch(video_id):
+        raise HTTPException(status_code=400, detail="视频编号格式不正确")
+
+    tasks = [
+        task
+        for task in _list_all_tasks()
+        if str(task.get("video_id")) == video_id
+    ]
+    if any(task.get("status") in ("排队中", "处理中") for task in tasks):
+        raise HTTPException(status_code=409, detail="该视频正在分析中，无法删除")
+
+    raw_dir = _raw_dir()
+    export_dir = _export_dir()
+    tasks_dir = _tasks_dir()
+    targets: list[tuple[Path, Path]] = []
+    stems: set[str] = set()
+
+    # Ids of other videos, evidenced by their task records or their
+    # recipe/review files. A bare-stem file whose stem equals another
+    # video's id must never be collected by the prefix match below.
+    other_ids: set[str] = set()
+    for task in _list_all_tasks():
+        other_id = str(task.get("video_id") or "")
+        if other_id and other_id != video_id:
+            other_ids.add(other_id)
+    for path in export_dir.iterdir():
+        for suffix in ("_recipe.json", "_review.json"):
+            if path.name.endswith(suffix):
+                other_id = path.name[: -len(suffix)]
+                if other_id != video_id:
+                    other_ids.add(other_id)
+
+    for path in raw_dir.iterdir():
+        if (
+            path.suffix.lower() in _allowed_extensions()
+            and (path.stem == video_id or path.stem.startswith(video_id + "_"))
+            and path.stem not in other_ids
+            and path.is_file()
+        ):
+            stems.add(path.stem)
+            targets.append((path, raw_dir))
+
+    for stem in stems:
+        path = export_dir / f"{stem}_report.json"
+        if path.exists() or path.is_symlink():
+            targets.append((path, export_dir))
+
+    # Only collect prefix-matched reports whose stem is established as
+    # this video's: present as a raw file, or named by one of its task
+    # records. A bare "{video_id}_*_report.json" alone is not enough —
+    # it may be another video's report (e.g. video "abc_extra").
+    established_stems = set(stems)
+    for task in tasks:
+        task_stem = str(task.get("video_stem") or "")
+        if task_stem:
+            established_stems.add(task_stem)
+
+    for path in export_dir.glob(f"{video_id}_*_report.json"):
+        report_stem = path.name[: -len("_report.json")]
+        if report_stem in other_ids or report_stem not in established_stems:
+            continue
+        if path.exists() or path.is_symlink():
+            targets.append((path, export_dir))
+
+    for name in (
+        f"{video_id}_recipe.json",
+        f"{video_id}_review.json",
+        f"{video_id}_review_checklist.md",
+    ):
+        path = export_dir / name
+        if path.exists() or path.is_symlink():
+            targets.append((path, export_dir))
+
+    for task in tasks:
+        task_id = str(task.get("task_id", ""))
+        for path in (_task_json_path(task_id), _task_log_path(task_id)):
+            if path.exists() or path.is_symlink():
+                targets.append((path, tasks_dir))
+
+    unique_targets: dict[Path, Path] = {}
+    for path, base in targets:
+        unique_targets[path] = base
+
+    if not unique_targets:
+        raise HTTPException(status_code=404, detail="未找到该视频")
+
+    project_root = _package_project_root()
+    deleted: list[str] = []
+    errors: list[str] = []
+
+    for path, base in unique_targets.items():
+        try:
+            relative_path = path.resolve(strict=False).relative_to(
+                project_root
+            ).as_posix()
+        except ValueError:
+            relative_path = path.as_posix()
+
+        resolved = path.resolve(strict=False)
+        if path.is_symlink() or not resolved.is_relative_to(base.resolve()):
+            errors.append(f"{relative_path}: unsafe path")
+            continue
+
+        try:
+            path.unlink()
+            deleted.append(relative_path)
+        except OSError as exc:
+            errors.append(f"{relative_path}: {exc}")
+
+    return {
+        "video_id": video_id,
+        "deleted_files": deleted,
+        "deleted_count": len(deleted),
+        "errors": errors,
+    }
+
+
+@router.get("/api/v1/videos/{video_id}/package")
+def download_video_package(video_id: str):
+    if not _PKG_ID_RE.fullmatch(video_id):
+        raise HTTPException(status_code=400, detail="视频编号格式不正确")
+
+    video = _find_video_by_id(video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="未找到该视频")
+    if not _is_within_dir(video, _raw_dir()):
+        raise HTTPException(status_code=400, detail="视频文件路径不安全")
+
+    export_dir = _export_dir()
+    report_path = export_dir / f"{video.stem}_report.json"
+    if not report_path.exists():
+        fallback_reports = [
+            candidate
+            for candidate in sorted(export_dir.glob(f"{video_id}*_report.json"))
+            if _is_within_dir(candidate, export_dir)
+        ]
+        report_path = fallback_reports[0] if fallback_reports else None
+    if report_path is None or not _is_within_dir(report_path, export_dir):
+        raise HTTPException(
+            status_code=409,
+            detail="该视频尚无分析报告，无法导出导入包",
+        )
+
+    recipe_path = export_dir / f"{video_id}_recipe.json"
+    review_path = export_dir / f"{video_id}_review.json"
+    if not recipe_path.exists() or not _is_within_dir(recipe_path, export_dir):
+        recipe_path = None
+    if not review_path.exists() or not _is_within_dir(review_path, export_dir):
+        review_path = None
+
+    try:
+        try:
+            with report_path.open("r", encoding="utf-8") as report_file:
+                report_data = json.load(report_file)
+            duration = report_data.get("video", {}).get("duration_s")
+            duration = float(duration) if duration is not None else None
+        except Exception:
+            duration = None
+
+        title = _title_of(video.stem)
+        video_entry = f"video{video.suffix}"
+
+        with tempfile.NamedTemporaryFile(
+            dir=export_dir,
+            suffix=".vfapack",
+            delete=False,
+        ) as temp_file:
+            tmp = temp_file.name
+
+        with zipfile.ZipFile(tmp, "w") as zf:
+            zinfo = zipfile.ZipInfo(video_entry)
+            zinfo.compress_type = zipfile.ZIP_STORED
+            with video.open("rb") as source, zf.open(zinfo, "w") as destination:
+                shutil.copyfileobj(source, destination, length=1024 * 1024)
+
+            zf.writestr(
+                "report.json",
+                report_path.read_bytes(),
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+            if recipe_path is not None:
+                zf.writestr(
+                    "recipe.json",
+                    recipe_path.read_bytes(),
+                    compress_type=zipfile.ZIP_DEFLATED,
+                )
+            if review_path is not None:
+                zf.writestr(
+                    "review.json",
+                    review_path.read_bytes(),
+                    compress_type=zipfile.ZIP_DEFLATED,
+                )
+
+            manifest = {
+                "format": "vfa-package",
+                "version": 1,
+                "title": title,
+                "duration_s": duration,
+                "video_id": video_id,
+                "exported_at": _now_iso(),
+                "files": {
+                    "video": video_entry,
+                    "report": "report.json",
+                    "recipe": "recipe.json" if recipe_path is not None else None,
+                    "review": "review.json" if review_path is not None else None,
+                },
+            }
+            zf.writestr(
+                "manifest.json",
+                json.dumps(manifest, ensure_ascii=False).encode("utf-8"),
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+
+        return FileResponse(
+            path=tmp,
+            media_type="application/zip",
+            filename=f"{video_id}.vfapack",
+            background=BackgroundTask(_remove_package_temp, tmp),
+        )
+    except Exception:
+        if "tmp" in locals():
+            _remove_package_temp(tmp)
+        raise HTTPException(status_code=500, detail="导出导入包失败")
+
+
+@router.post("/api/v1/import", status_code=201)
+async def import_video_package(request: Request):
+    form = await request.form()
+    upload = form.get("file")
+    if upload is None or not getattr(upload, "filename", None) or not hasattr(upload, "read"):
+        raise HTTPException(
+            status_code=400,
+            detail="请选择要导入的 .vfapack 文件",
+        )
+
+    if not upload.filename.lower().endswith(".vfapack"):
+        raise HTTPException(
+            status_code=415,
+            detail="不支持的文件格式，仅支持 .vfapack 导入包",
+        )
+
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".vfapack", delete=False) as temp_file:
+            tmp = temp_file.name
+            total_bytes = 0
+            while True:
+                chunk = await upload.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > _max_upload_mb() * 1024 * 1024:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"上传文件超过最大限制 ({_max_upload_mb()} MB)",
+                    )
+                temp_file.write(chunk)
+
+        if not zipfile.is_zipfile(tmp):
+            raise HTTPException(
+                status_code=400,
+                detail="导入包损坏或不是有效的 .vfapack 文件",
+            )
+
+        try:
+            zf = zipfile.ZipFile(tmp)
+        except zipfile.BadZipFile:
+            raise HTTPException(
+                status_code=400,
+                detail="导入包损坏或不是有效的 .vfapack 文件",
+            )
+
+        with zf:
+            infos = zf.infolist()
+            names = [info.filename for info in infos]
+
+            for name in names:
+                if (
+                    "\\" in name
+                    or name.startswith("/")
+                    or re.match(r"^[A-Za-z]:", name)
+                    or any(part == ".." for part in name.split("/"))
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包包含不安全的文件路径",
+                    )
+
+            if len(names) != len(set(names)):
+                raise HTTPException(status_code=400, detail="导入包包含重复条目")
+
+            unknown_entries = [
+                name
+                for name in names
+                if name not in _PKG_JSON_ENTRIES
+                and not _PKG_VIDEO_ENTRY_RE.match(name)
+            ]
+            if unknown_entries:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包包含不支持的文件",
+                )
+
+            video_entries = [
+                name for name in names if _PKG_VIDEO_ENTRY_RE.match(name)
+            ]
+            if len(video_entries) > 1:
+                raise HTTPException(status_code=400, detail="导入包包含重复条目")
+
+            if sum(info.file_size for info in infos) > _MAX_PACKAGE_UNCOMPRESSED_BYTES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包解压后体积过大",
+                )
+
+            if "manifest.json" not in names:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的清单文件",
+                )
+            try:
+                manifest = _package_read_json(zf, "manifest.json")
+            except Exception:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的清单文件",
+                )
+            if not isinstance(manifest, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的清单文件",
+                )
+            if manifest.get("format") != "vfa-package":
+                raise HTTPException(status_code=400, detail="不是 vfa 导入包")
+            if manifest.get("version") != 1:
+                raise HTTPException(status_code=400, detail="导入包版本不受支持")
+
+            title = str(manifest.get("title") or "").strip()
+            if not title:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少视频标题",
+                )
+
+            if not video_entries:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少视频文件",
+                )
+            video_entry = video_entries[0]
+            ext = "." + video_entry.rsplit(".", 1)[1].lower()
+            if ext not in _allowed_extensions():
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包中的视频格式不受支持",
+                )
+
+            if "report.json" not in names:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的分析报告",
+                )
+            try:
+                report = _package_read_json(zf, "report.json")
+            except Exception:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的分析报告",
+                )
+            if not isinstance(report, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的分析报告",
+                )
+
+            files_map = manifest.get("files")
+            if not isinstance(files_map, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包缺少有效的清单文件",
+                )
+            declared_files = {
+                value for value in files_map.values() if isinstance(value, str)
+            }
+            if declared_files != set(names) - {"manifest.json"}:
+                raise HTTPException(
+                    status_code=400,
+                    detail="导入包清单与实际文件不一致",
+                )
+
+            recipe = None
+            if "recipe.json" in names:
+                try:
+                    recipe = _package_read_json(zf, "recipe.json")
+                except Exception:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的配方文件格式不正确",
+                    )
+                if not isinstance(recipe, dict):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的配方文件格式不正确",
+                    )
+
+            review = None
+            if "review.json" in names:
+                try:
+                    review = _package_read_json(zf, "review.json")
+                except Exception:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的复核文件格式不正确",
+                    )
+                if not isinstance(review, dict):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的复核文件格式不正确",
+                    )
+                if "shots" in review and not isinstance(review["shots"], dict):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的复核文件格式不正确",
+                    )
+                if "checklist_checked" in review and not isinstance(
+                    review["checklist_checked"], list
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的复核文件格式不正确",
+                    )
+                review.setdefault("shots", {})
+                review.setdefault("checklist_checked", [])
+                review["confirmed"] = False
+                review["confirmed_at"] = None
+
+            raw_id = str(manifest.get("video_id") or "").strip()
+            if raw_id:
+                if not _PKG_ID_RE.fullmatch(raw_id):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="导入包中的视频编号格式不正确",
+                    )
+                video_id = raw_id
+            else:
+                video_id = str(int(time.time() * 1000))
+
+            if _find_video_by_id(video_id) is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="该视频已存在，未重复导入",
+                )
+
+            clean_title = _SAFE_STEM_RE.sub("_", title).strip("_") or "video"
+            filename = f"{video_id}_{clean_title}{ext}"
+            stem = Path(filename).stem
+            raw_dir = _raw_dir()
+            export_dir = _export_dir()
+            if (raw_dir / filename).exists():
+                raise HTTPException(
+                    status_code=409,
+                    detail="该视频已存在，未重复导入",
+                )
+
+            with tempfile.TemporaryDirectory() as staging_dir:
+                staging = Path(staging_dir)
+                staging_video = staging / filename
+                with zf.open(video_entry, "r") as source, staging_video.open("wb") as destination:
+                    shutil.copyfileobj(source, destination, length=1024 * 1024)
+
+                if isinstance(report.get("video"), dict):
+                    report["video"] = {**report["video"], "file": filename}
+                else:
+                    report["video"] = {"file": filename}
+
+                staging_report = staging / f"{stem}_report.json"
+                staging_report.write_text(
+                    json.dumps(report, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+
+                planned = [
+                    (staging_video, raw_dir / filename),
+                    (staging_report, export_dir / f"{stem}_report.json"),
+                ]
+
+                if recipe is not None:
+                    staging_recipe = staging / f"{video_id}_recipe.json"
+                    staging_recipe.write_text(
+                        json.dumps(recipe, ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    planned.append(
+                        (staging_recipe, export_dir / f"{video_id}_recipe.json")
+                    )
+
+                if review is not None:
+                    staging_review = staging / f"{video_id}_review.json"
+                    staging_review.write_text(
+                        json.dumps(review, ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    planned.append(
+                        (staging_review, export_dir / f"{video_id}_review.json")
+                    )
+
+                # Reject if any planned destination already exists, so the
+                # import can never overwrite an orphaned report, recipe or
+                # review, and rollback only ever removes files this import
+                # created.
+                if any(
+                    destination.exists() or destination.is_symlink()
+                    for _, destination in planned
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="该视频已存在，未重复导入",
+                    )
+
+                moved: list[Path] = []
+                try:
+                    for source, destination in planned:
+                        os.replace(source, destination)
+                        moved.append(destination)
+                except Exception:
+                    for destination in moved:
+                        try:
+                            destination.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    raise HTTPException(
+                        status_code=500,
+                        detail="导入失败，已回滚，请重试",
+                    )
+
+        return JSONResponse(
+            status_code=201,
+            content={
+                "video_id": video_id,
+                "title": title,
+                "filename": filename,
+                "has_recipe": recipe is not None,
+                "review_imported": review is not None,
+            },
+        )
+    finally:
+        if tmp is not None:
+            _remove_package_temp(tmp)

@@ -179,6 +179,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      white-space: nowrap;
       height: 32px;
       padding: 0 12px;
       font-size: 12px;
@@ -216,6 +217,18 @@
       height: 24px;
       padding: 0 8px;
       font-size: 11px;
+    }
+
+    .btn-danger {
+      border: 1px solid #dc2626;
+      color: #dc2626;
+      background: transparent;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      border-color: #dc2626;
+      color: #fff;
+      background: #dc2626;
     }
 
     .upload-status {
@@ -322,8 +335,13 @@
 
     .action-group {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       align-items: center;
+    }
+
+    .action-group .btn {
+      flex-shrink: 0;
     }
 
     .empty-row {
@@ -510,6 +528,12 @@
 
         <button id="uploadBtn" class="btn btn-primary" disabled>上传并开始分析</button>
         <div id="uploadStatusText" class="upload-status"></div>
+
+        <div style="margin-top: 14px; font-size: 13px; font-weight: 600;">导入已处理视频包</div>
+        <div class="config-note">支持 .vfapack 导入包（vfa-package/1），导入后直接带分析结果，无需重新分析</div>
+        <button id="importBtn" class="btn">导入视频包</button>
+        <input type="file" id="importFileInput" accept=".vfapack" style="display: none;">
+        <div id="importStatusText" class="upload-status"></div>
       </div>
     </section>
 
@@ -527,7 +551,7 @@
               <th style="width: 100px;">时长</th>
               <th style="width: 110px;">大小</th>
               <th style="width: 100px;">状态</th>
-              <th style="width: 200px;">操作</th>
+              <th style="width: 320px;">操作</th>
             </tr>
           </thead>
           <tbody id="videoTableBody">
@@ -568,6 +592,9 @@
       const configNoteLine = document.getElementById('configNoteLine');
       const uploadBtn = document.getElementById('uploadBtn');
       const uploadStatusText = document.getElementById('uploadStatusText');
+      const importBtn = document.getElementById('importBtn');
+      const importFileInput = document.getElementById('importFileInput');
+      const importStatusText = document.getElementById('importStatusText');
       const videoTableBody = document.getElementById('videoTableBody');
       const manualRefreshBtn = document.getElementById('manualRefreshBtn');
       const bottomDock = document.getElementById('bottomDock');
@@ -685,6 +712,11 @@
             }
           }
 
+          if (item.status === '已分析') {
+            actionsHtml += '<a class="btn btn-sm" href="/api/v1/videos/' + encodeURIComponent(item.video_id) + '/package" download>导出导入包</a>';
+          }
+          actionsHtml += '<button class="btn btn-sm btn-danger js-delete-video" data-video-id="' + escapeHtml(item.video_id) + '" data-title="' + escapeHtml(item.title || '') + '">删除</button>';
+
           return (
             '<tr>' +
               '<td><div class="video-title">' + titleText + '</div></td>' +
@@ -721,6 +753,61 @@
           setStatusMessage('提交分析任务失败：' + err.message, true);
           btn.disabled = false;
           btn.textContent = '开始分析';
+        }
+      });
+
+      // Handle "删除" button click in video table
+      videoTableBody.addEventListener('click', async function (e) {
+        const btn = e.target.closest('.js-delete-video');
+        if (!btn) return;
+        const videoId = btn.getAttribute('data-video-id');
+        const title = btn.getAttribute('data-title') || '';
+        if (!videoId) return;
+        if (!confirm('确定要删除视频《' + title + '》吗？将删除该视频的原始文件、分析报告、复刻配方与复核记录，此操作不可恢复。')) return;
+
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/v1/videos/' + encodeURIComponent(videoId), { method: 'DELETE' });
+          if (!res.ok) {
+            let detail = 'HTTP ' + res.status;
+            try { const data = await res.json(); if (data && data.detail) detail = data.detail; } catch (ignore) {}
+            throw new Error(detail);
+          }
+          setStatusMessage('已删除视频《' + title + '》', false);
+          await refreshAll();
+        } catch (err) {
+          setStatusMessage('删除失败：' + err.message, true);
+          btn.disabled = false;
+        }
+      });
+
+      // Import .vfapack package
+      importBtn.addEventListener('click', function () {
+        importFileInput.click();
+      });
+
+      importFileInput.addEventListener('change', async function () {
+        const file = importFileInput.files && importFileInput.files[0];
+        if (!file) return;
+        importStatusText.textContent = '正在导入，请稍候...';
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+          const res = await fetch('/api/v1/import', { method: 'POST', body: formData });
+          if (!res.ok) {
+            let detail = 'HTTP ' + res.status;
+            try { const data = await res.json(); if (data && data.detail) detail = data.detail; } catch (ignore) {}
+            throw new Error(detail);
+          }
+          const data = await res.json();
+          importStatusText.textContent = '导入成功：' + (data.title || data.filename || '');
+          setStatusMessage('视频包导入成功', false);
+          await refreshAll();
+        } catch (err) {
+          importStatusText.textContent = '导入失败：' + err.message;
+          setStatusMessage('导入失败：' + err.message, true);
+        } finally {
+          importFileInput.value = '';
         }
       });
 
